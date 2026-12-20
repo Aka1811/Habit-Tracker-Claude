@@ -214,6 +214,8 @@
 .icon-btn svg { width: 22px; height: 22px; }
 
 .stack-btns { display: grid; gap: 8px; justify-items: center; margin-top: 20px; }
+.undo-link { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; }
+.undo-link svg { width: 17px; height: 17px; }
 
 /* "Finish day" floats above the tab bar */
 .finish-bar {
