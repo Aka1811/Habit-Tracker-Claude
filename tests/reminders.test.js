@@ -61,6 +61,17 @@ describe('Reminders', () => {
     eq(store.getSettings().remindFrom, '08:00', 'unchanged');
   });
 
+  test('Undo after Done puts the timer back exactly', () => {
+    store.resetAll();
+    const r = store.reminders()[0];
+    const before = store.reminderTiming(r.id);
+    store.doneReminder(r.id);
+    ok(store.getReminder(r.id).last !== before.last, 'Done moved the timer');
+    store.restoreReminderTiming(r.id, before);
+    eq(store.getReminder(r.id).last, before.last);
+    eq(store.getReminder(r.id).snooze, before.snooze);
+  });
+
   test('comes with 10 suggestions, 5 switched on', () => {
     store.resetAll();
     eq(store.reminders().length, 10);
