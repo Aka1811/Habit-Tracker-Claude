@@ -626,6 +626,9 @@
   padding: 12px 2px 8px;
   animation: view-in .5s var(--ease-out);
 }
+.summary-top { display: flex; margin: -4px 0 -12px -8px; }
+.summary-top .link-btn { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; }
+.summary-top svg { width: 18px; height: 18px; }
 .summary-hero { text-align: center; padding: 16px 0 8px; }
 .summary-hero .ring-wrap { margin: 0 auto 14px; }
 .summary-hero .ring-wrap .pct { font-size: 30px; }
