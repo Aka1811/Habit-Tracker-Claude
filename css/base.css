@@ -1,0 +1,205 @@
+/* Base: resets, typography, page layout and the tab bar. */
+
+*, *::before, *::after { box-sizing: border-box; min-width: 0; }
+
+html {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--bg);
+  color: var(--ink);
+  font: 17px/1.4 var(--font);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+/*
+  The living background: four big soft color blobs that slowly drift.
+  They're radial gradients (already soft), so no expensive blur filter is
+  needed, and only `transform` is animated, which the GPU handles cheaply.
+*/
+.aurora {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.aurora i {
+  position: absolute;
+  width: 75vmax;
+  height: 75vmax;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--c) 75%, transparent), transparent);
+  will-change: transform;
+  animation: 26s ease-in-out infinite alternate;
+}
+.aurora i:nth-child(1) { --c: var(--blob-1); top: -30vmax; left: -25vmax; animation-name: drift-1; }
+.aurora i:nth-child(2) { --c: var(--blob-2); top: -20vmax; right: -30vmax; animation-name: drift-2; animation-duration: 31s; }
+.aurora i:nth-child(3) { --c: var(--blob-3); bottom: -35vmax; left: -15vmax; animation-name: drift-3; animation-duration: 35s; }
+.aurora i:nth-child(4) { --c: var(--blob-4); bottom: -30vmax; right: -25vmax; animation-name: drift-4; animation-duration: 29s; }
+@keyframes drift-1 { 50% { transform: translate(14vw, 10vh) scale(1.1); } 100% { transform: translate(28vw, 4vh) scale(.95); } }
+@keyframes drift-2 { 50% { transform: translate(-16vw, 18vh) scale(.9); } 100% { transform: translate(-8vw, 30vh) scale(1.12); } }
+@keyframes drift-3 { 50% { transform: translate(20vw, -12vh) scale(1.15); } 100% { transform: translate(6vw, -24vh) scale(1); } }
+@keyframes drift-4 { 50% { transform: translate(-22vw, -8vh) scale(1.05); } 100% { transform: translate(-30vw, -20vh) scale(.9); } }
+
+/* While a sheet or the swipe deck is open, the page behind shouldn't scroll */
+body.locked { overflow: hidden; }
+
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; border: 0; background: none; padding: 0; }
+button:disabled { cursor: default; }
+a { color: var(--accent); text-decoration: none; }
+h1, h2, h3, p { margin: 0; }
+
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 2px;
+}
+
+/* ---------- Page ---------- */
+
+.view {
+  max-width: var(--content-w);
+  margin: 0 auto;
+  padding:
+    calc(env(safe-area-inset-top) + 8px)
+    16px
+    calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 112px);
+  outline: none;
+}
+
+/* Played each time you switch tabs. We animate the children, not <main> itself:
+   a transform on <main> would make position:fixed children (the Finish bar)
+   stick to <main> instead of the screen until the animation ends. */
+.view.enter > :not(.finish-bar) { animation: view-in .4s var(--ease-out) backwards; }
+.view.enter > .finish-bar { animation: fade-in .4s backwards; }
+@keyframes view-in { from { opacity: 0; transform: translateY(10px); } }
+@keyframes fade-in { from { opacity: 0; } }
+
+/* iOS-style "large title" header */
+.top {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 28px 4px 18px;
+}
+.top h1 { font-size: 34px; line-height: 1.08; font-weight: 700; letter-spacing: .005em; }
+.eyebrow { color: var(--ink-2); font-size: 15px; font-weight: 600; margin-bottom: 2px; }
+
+.lead { color: var(--ink-2); font-size: 15px; margin: -6px 4px 8px; max-width: 60ch; }
+
+.section-label {
+  font-size: 20px;
+  font-weight: 700;
+  margin: 28px 4px 10px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.section-label small { font-size: 15px; font-weight: 500; color: var(--ink-2); }
+
+/* ---------- Tab bar ---------- */
+
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
+  background: var(--bar);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-top: .5px solid var(--sep);
+}
+.tabbar a {
+  flex: 1;
+  height: 50px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 500;
+  border-radius: 12px;
+  transition: color .2s, background-color .2s;
+}
+.tabbar svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform .3s var(--ease-spring);
+}
+.tabbar a { position: relative; white-space: nowrap; }
+/* Six tabs on a narrow phone: tighten the labels a little */
+@media (max-width: 400px) { .tabbar a { font-size: 10.5px; letter-spacing: -.01em; } }
+/* Count of due reminders on the Reminders tab */
+.tabbar a[data-badge]::after {
+  content: attr(data-badge);
+  position: absolute;
+  top: 3px;
+  left: calc(50% + 6px);
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--red);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--bg);
+  animation: badge-pop .4s var(--ease-spring);
+}
+@keyframes badge-pop { from { transform: scale(0); } }
+.tabbar a[aria-current="page"] { color: var(--accent); }
+.tabbar a[aria-current="page"] svg { transform: scale(1.06); }
+.tabbar a:active svg { transform: scale(.88); }
+
+/* On wide screens the tab bar becomes a floating pill (like iPadOS) */
+@media (min-width: 900px) {
+  :root { --tabbar-h: 84px; }
+  .tabbar {
+    left: 50%;
+    right: auto;
+    bottom: 20px;
+    width: 700px;
+    transform: translateX(-50%);
+    padding: 6px;
+    border: .5px solid var(--sep);
+    border-radius: 999px;
+    box-shadow: var(--shadow-lg);
+  }
+  .tabbar a { flex-direction: row; gap: 7px; height: 44px; font-size: 15px; border-radius: 999px; }
+  .tabbar svg { width: 20px; height: 20px; }
+  .tabbar a[aria-current="page"] { background: var(--fill); }
+  .tabbar a[data-badge]::after { top: 4px; left: 22px; }
+}
+
+/* Respect people who turn off animations in their OS settings */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+  }
+  /* Keep the colors, just hold them still */
+  .aurora i { animation: none !important; }
+  /* The quote timer must keep its real length, or quotes would change instantly */
+  .quote-timer i { animation-duration: 12s !important; }
+}

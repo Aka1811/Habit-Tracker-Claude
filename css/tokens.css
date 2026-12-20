@@ -1,0 +1,81 @@
+/*
+  Design tokens: every color, radius, shadow and easing curve lives here.
+  Components only ever use these variables, so changing the look of the
+  whole app (or adding a theme) means editing this one file.
+
+  light-dark(a, b) picks `a` in light mode and `b` in dark mode, based on
+  `color-scheme`. That's why we don't need a second copy of every color.
+*/
+:root {
+  color-scheme: light dark;
+
+  /*
+    Surfaces. Light = a bright morning (white with a hint of sky blue),
+    dark = night (deep navy rather than pure black, every gray tinted blue).
+  */
+  --bg: light-dark(#f5f9ff, #050914);
+  --card: light-dark(#ffffff, #111a2e);
+  --card-2: light-dark(#eef4fc, #1a2540);
+  --bar: light-dark(rgba(250, 252, 255, .72), rgba(8, 13, 28, .72));
+  --seg: light-dark(#ffffff, #33406a);
+  /* See-through surfaces, so the moving background shows through */
+  --glass: light-dark(rgba(255, 255, 255, .66), rgba(16, 24, 46, .58));
+  --glass-edge: light-dark(rgba(255, 255, 255, .8), rgba(150, 180, 255, .09));
+
+  /* Text */
+  --ink: light-dark(#0b1424, #eef3ff);
+  --ink-2: light-dark(rgba(40, 55, 85, .66), rgba(210, 222, 255, .62));
+  --ink-3: light-dark(rgba(40, 55, 85, .32), rgba(210, 222, 255, .3));
+
+  /* Lines and fills */
+  --sep: light-dark(rgba(40, 70, 120, .13), rgba(110, 135, 200, .26));
+  --fill: light-dark(rgba(90, 120, 170, .12), rgba(110, 135, 210, .2));
+
+  /* System colors */
+  --accent: light-dark(#007aff, #0a84ff);
+  --green: light-dark(#34c759, #30d158);
+  --red: light-dark(#ff3b30, #ff453a);
+  --orange: light-dark(#ff9500, #ff9f0a);
+  --yellow: light-dark(#ffcc00, #ffd60a);
+  --lime: color-mix(in srgb, var(--green) 60%, var(--yellow));
+  --purple: light-dark(#af52de, #bf5af2);
+
+  /* Shadows: light-dark() only works on colors, so we split color from shape */
+  --shadow-c: light-dark(rgba(30, 60, 110, .06), rgba(0, 2, 10, .5));
+  --shadow-c2: light-dark(rgba(30, 60, 110, .12), rgba(0, 2, 10, .65));
+  --shadow: 0 1px 2px var(--shadow-c), 0 4px 16px var(--shadow-c);
+  --shadow-lg: 0 2px 8px var(--shadow-c), 0 16px 40px var(--shadow-c2);
+
+  /* Shape */
+  --r-card: 16px;
+  --r-sm: 10px;
+
+  /* The system font: San Francisco on Apple, Segoe on Windows, Roboto on Android */
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Roboto, system-ui, sans-serif;
+
+  /* Motion: a gentle overshoot (spring) and a smooth deceleration (out) */
+  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+
+  --tabbar-h: 58px;
+  --content-w: 680px;
+}
+
+/*
+  Background blobs: each light-dark() pair is (light, dark).
+  Light = morning: pale sky blue and soft sunshine yellow.
+  Dark = night sky: deep blues and indigo, with one faint moonlit teal.
+*/
+:root {
+  --blob-1: light-dark(#a6d4ff, #1e3a8a); /* top left */
+  --blob-2: light-dark(#ffe58f, #312e81); /* top right */
+  --blob-3: light-dark(#c4e4ff, #0c4a6e); /* bottom left */
+  --blob-4: light-dark(#fff0b8, #172554); /* bottom right */
+}
+
+/* Fades colors when the theme switches by itself (see applyTheme in app.js) */
+:root.theme-fade, :root.theme-fade * { transition: background-color .6s, color .6s, border-color .6s, box-shadow .6s !important; }
+
+/* A manual choice in Settings overrides the system setting */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
