@@ -11,7 +11,7 @@
   When you change the app, bump VERSION so old caches are cleaned up.
   Your data isn't here: it lives in localStorage and is never touched by this file.
 */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = `habit-tracker-${VERSION}`;
 
 const FILES = [
