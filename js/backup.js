@@ -37,7 +37,8 @@ const kvDel = key => idb('readwrite', s => s.delete(key));
 
 /* ---------- What this browser can do ---------- */
 
-export const canUseFolder = () => typeof window.showDirectoryPicker === 'function';
+// Never in the tests or the simulated-year demo: they must not touch your real backup folder
+export const canUseFolder = () => !globalThis.__HT_TEST__ && typeof window.showDirectoryPicker === 'function';
 
 const fileName = () => `habit-tracker-${todayKey()}.json`;
 const makeFile = () => new File([store.exportJSON()], fileName(), { type: 'application/json' });

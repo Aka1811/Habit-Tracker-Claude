@@ -152,7 +152,10 @@ show();
 startNudges({ route: routeName });
 
 // Installable app + offline (sw.js), and keeping your data safe
-setupPWA();
-if (isInstalled()) protectStorage(); // installed apps are normally allowed to keep their data
-autoBackup(); // only does something if you picked a backup folder in Settings
-document.addEventListener('visibilitychange', () => { if (!document.hidden) autoBackup(); });
+// (Not in the simulated-year demo, tests/simulation.html, which runs on in-memory data)
+if (!globalThis.__HT_TEST__) {
+  setupPWA();
+  if (isInstalled()) protectStorage(); // installed apps are normally allowed to keep their data
+  autoBackup(); // only does something if you picked a backup folder in Settings
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) autoBackup(); });
+}
