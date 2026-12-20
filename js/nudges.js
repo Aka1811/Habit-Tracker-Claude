@@ -14,6 +14,7 @@ import { html } from './ui/dom.js';
 import { icon } from './ui/icons.js';
 import { makeSwipeable } from './ui/swipe.js';
 import { buzz } from './ui/dom.js';
+import { toast } from './ui/toast.js';
 
 let getRoute = () => 'today';
 let root = null;
@@ -112,16 +113,23 @@ function showNudge(r, more) {
 function act(el, id, what, swiped = false) {
   if (el.dataset.acting) return;
   el.dataset.acting = '1';
+  const r = store.getReminder(id);
+  const before = store.reminderTiming(id);
+  const undo = { action: 'Undo', onAction: () => { store.restoreReminderTiming(id, before); tick(true); } };
   if (what === 'done') {
     el.classList.add('is-done'); // the check pops, then it slides away
     buzz([8, 40, 8]);
-    setTimeout(() => { leave(el); store.doneReminder(id); shownId = null; tick(true); }, 380);
+    setTimeout(() => {
+      leave(el); store.doneReminder(id); shownId = null; tick(true);
+      toast(`${r?.emoji ?? ''} Done`.trim(), undo);
+    }, 380);
   } else {
     if (!swiped) leave(el);
     else setTimeout(() => el.remove(), 450);
     store.snoozeReminder(id, 15);
     shownId = null;
     tick(true);
+    toast('Snoozed for 15 minutes', undo);
   }
 }
 

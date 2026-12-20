@@ -568,6 +568,19 @@ export function snoozeReminder(id, minutes = 15) {
   commit({ quiet: true });
 }
 
+// For Undo after Done / Later: copy the timing fields, and put them back
+export function reminderTiming(id) {
+  const r = getReminder(id);
+  return r ? { last: r.last, snooze: r.snooze, notified: r.notified } : null;
+}
+
+export function restoreReminderTiming(id, timing) {
+  const r = getReminder(id);
+  if (!r || !timing) return;
+  Object.assign(r, timing);
+  commit({ quiet: true });
+}
+
 export function markNotified(id, at) {
   const r = getReminder(id);
   if (r) { r.notified = at; commit({ quiet: true }); }
