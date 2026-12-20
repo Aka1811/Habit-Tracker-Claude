@@ -242,6 +242,9 @@ function lockedTodayHTML(key) {
       ${current ? html`<div class="streak" title="Days in a row with everything done"><strong>${current}</strong><span>day streak</span></div>` : ''}
     </section>
     ${lockedListHTML(key)}
+    <div class="stack-btns">
+      <button type="button" class="link-btn undo-link" data-action="unlock">${icon.undo} Undo, back to planning</button>
+    </div>
     <div class="finish-bar"><div>
       <button type="button" class="btn block" data-action="finish">Finish day</button>
     </div></div>`;
@@ -287,6 +290,7 @@ export default {
       const key = store.activeDay();
       store.lockPlan(key);
       window.scrollTo({ top: 0 });
+      // The locked screen also keeps an Undo link until the day is finished
       toast(key === todayKey() ? 'Plan locked. Have a good day!' : 'Tomorrow is planned. Good night!', {
         action: 'Undo',
         onAction: () => store.unlockPlan(key),
