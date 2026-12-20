@@ -15,6 +15,9 @@ import { journalTop } from './journal.js';
 let selected = null; // the day being written about
 let timer = null;
 let pending = null; // { key, text } waiting to be saved
+// Years of notes would make a very long list: show the newest ones, then more on request
+const PAGE = 30;
+let shown = PAGE;
 
 // Other screens (History) use this to jump straight to a day's note
 export function openNoteFor(key) {
@@ -44,11 +47,12 @@ export default {
     const today = todayKey();
     if (!selected || selected > today) selected = today;
     const text = store.getNote(selected);
-    const others = store.noteDays().filter(k => k !== selected);
+    const all = store.noteDays();
+    const others = all.filter(k => k !== selected);
     const rel = relativeDay(selected);
 
     el.innerHTML = html`
-      ${journalTop('notes', store.noteDays().length ? `${store.noteDays().length} note${store.noteDays().length === 1 ? '' : 's'}` : 'Your journal')}
+      ${journalTop('notes', all.length ? `${all.length} note${all.length === 1 ? '' : 's'}` : 'Your journal')}
 
       <section class="card note-card">
         <div class="note-head">
@@ -69,7 +73,7 @@ export default {
 
       <h2 class="section-label">Earlier notes ${others.length ? html`<small>${others.length}</small>` : ''}</h2>
       ${others.length ? html`
-        <ul class="list">${others.map(k => html`
+        <ul class="list">${others.slice(0, shown).map(k => html`
           <li class="row">
             <span class="lead-ic journal">${icon.pencil}</span>
             <button type="button" class="row-main" data-action="open" data-key="${k}">
@@ -77,7 +81,9 @@ export default {
               <span class="row-meta note-preview">${preview(store.getNote(k))}</span>
             </button>
           </li>`)}
-        </ul>` : html`<p class="note">Notes you write show up here and on the calendar in History.</p>`}`;
+        </ul>
+        ${others.length > shown ? html`
+          <div class="stack-btns"><button type="button" class="btn secondary" data-action="more">Show ${Math.min(PAGE * 2, others.length - shown)} more</button></div>` : ''}` : html`<p class="note">Notes you write show up here and on the calendar in History.</p>`}`;
   },
 
   onInput(e) {
@@ -90,7 +96,7 @@ export default {
   },
 
   flush,
-  leave() { flush(); },
+  leave() { flush(); shown = PAGE; },
 
   actions: {
     day(btn) {
@@ -99,6 +105,7 @@ export default {
       if (next <= todayKey()) { selected = next; this.rerender(); }
     },
     today() { flush(); selected = todayKey(); this.rerender(); },
+    more() { shown += PAGE * 2; this.rerender(); },
     open(btn) {
       flush();
       selected = btn.dataset.key;
