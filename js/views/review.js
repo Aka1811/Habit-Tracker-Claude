@@ -4,6 +4,8 @@
   After a left swipe a panel asks (optionally) what got in the way.
 
   Nothing is saved until the last card, so Cancel throws the review away.
+  Finished by accident? Undo on the results screen (or in the toast after
+  closing it) reopens the day and brings the last card back.
   Only the top 3 cards exist in the DOM at once, which keeps it fast even with
   a long list. Their stacking uses z-index rather than DOM order, because
   moving elements around in the DOM would cancel their CSS transitions.
@@ -16,20 +18,28 @@ import { ringSVG, setRing } from '../ui/ring.js';
 import { makeSwipeable } from '../ui/swipe.js';
 import { ratingPickerHTML, markRating } from '../ui/rating.js';
 import { resultsListHTML } from './results.js';
+import { toast } from '../ui/toast.js';
 
 const VISIBLE = 3;
 const QUICK_REASONS = ['No time', 'Too tired', 'Forgot', 'Plans changed', "Didn't feel like it"];
 const finePointer = window.matchMedia('(pointer: fine)'); // mouse, not touch
 
-export function openReview(key) {
+/*
+  options:
+    resume   { statuses, reasons, history } from an earlier run: start where it
+             left off and bring the last card back (Undo after finishing)
+    onCancel called if you close the deck without finishing
+*/
+export function openReview(key, { resume = null, onCancel = null } = {}) {
   if (document.querySelector('.review')) return;
   const queue = store.planFor(key); // [{ itemId, title, type }]
-  const statuses = {};
-  const reasons = {};
-  let index = 0;
+  const statuses = { ...resume?.statuses };
+  const reasons = { ...resume?.reasons };
+  const history = [...(resume?.history ?? [])]; // [{ entry, side }] for undo
+  let index = history.length;
   let asking = null; // the plan entry we're asking a reason for
   const cards = new Map(); // itemId -> { el, swipe }
-  const history = []; // [{ entry, side }] for undo
+  let finished = false;
 
   const el = document.createElement('div');
   el.className = 'review';
@@ -192,7 +202,17 @@ export function openReview(key) {
 
   function finish() {
     const record = store.finishDay(key, statuses, reasons);
+    finished = true;
     showSummary(record);
+  }
+
+  // Undo a finished day: reopen it and go back into the deck, answers kept,
+  // with the last card back on top
+  function unfinish() {
+    store.reopenDay(key);
+    document.removeEventListener('keydown', onKey);
+    el.remove();
+    openReview(key, { resume: { statuses, reasons, history } });
   }
 
   function showSummary(record) {
@@ -208,6 +228,10 @@ export function openReview(key) {
 
     el.innerHTML = html`
       <div class="summary">
+        ${queue.length ? html`
+          <div class="summary-top">
+            <button type="button" class="link-btn" data-r="unfinish">${icon.undo} Undo</button>
+          </div>` : ''}
         <div class="summary-hero">
           <div class="ring-wrap">${ringSVG(0, 148, 13)}<span class="pct">${Math.round(p * 100)}%</span></div>
           <h2>${headline}</h2>
@@ -236,6 +260,19 @@ export function openReview(key) {
     }, 300);
     if (location.hash !== '#today') location.hash = '#today';
     window.scrollTo({ top: 0 });
+    if (!finished) onCancel?.();
+    else if (queue.length) {
+      // One more chance after leaving the results screen
+      toast('Day finished', {
+        action: 'Undo',
+        onAction: () => {
+          if (store.getDay(key)?.finished) {
+            store.reopenDay(key);
+            setTimeout(() => openReview(key, { resume: { statuses, reasons, history } }), 320);
+          }
+        },
+      });
+    }
   }
 
   el.addEventListener('click', e => {
@@ -254,6 +291,7 @@ export function openReview(key) {
       case 'cancel': return close();
       case 'plan': return close();
       case 'undo': return undo();
+      case 'unfinish': return unfinish();
       case 'reason-skip': return answerReason('');
       case 'reason-save': return answerReason(input.value);
       case 'yes': if (!asking) top()?.swipe.fling('right'); return;
@@ -276,5 +314,9 @@ export function openReview(key) {
   document.addEventListener('keydown', onKey);
 
   if (!queue.length) finish(); // nothing was planned: straight to the summary
-  else sync();
+  else {
+    index = Math.min(index, queue.length);
+    sync();
+    if (resume && history.length) undo(); // the last card flies back in
+  }
 }

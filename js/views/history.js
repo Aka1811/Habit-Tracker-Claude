@@ -267,8 +267,15 @@ export default {
     },
     review(btn) {
       const key = btn.dataset.key;
-      if (store.getDay(key)?.skipped) store.reopenDay(key);
-      openReview(key);
+      if (store.getDay(key)?.skipped) {
+        // Reviewing a skipped day reopens it first; closing the deck without
+        // finishing puts it back exactly as it was
+        const backup = store.exportJSON();
+        store.reopenDay(key);
+        openReview(key, { onCancel: () => store.importJSON(backup) });
+      } else {
+        openReview(key);
+      }
     },
     rate(btn) { store.setRating(selected, Number(btn.dataset.rate)); },
     note(btn) { openNoteFor(btn.dataset.key); },

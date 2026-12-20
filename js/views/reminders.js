@@ -195,16 +195,25 @@ export default {
       const r = store.getReminder(btn.dataset.id);
       card?.classList.add('is-done');
       buzz([8, 40, 8]);
+      const before = store.reminderTiming(r.id);
       setTimeout(() => {
         store.doneReminder(r.id);
         const n = store.nextDue(r);
-        toast(`${r.emoji} Done${n ? `, next ${whenText(n.at)}` : ''}`);
+        toast(`${r.emoji} Done${n ? `, next ${whenText(n.at)}` : ''}`, {
+          action: 'Undo',
+          onAction: () => { store.restoreReminderTiming(r.id, before); tick(true); },
+        });
         tick(true);
       }, 380);
     },
     later(btn) {
-      store.snoozeReminder(btn.dataset.id, 15);
-      toast('Snoozed for 15 minutes');
+      const id = btn.dataset.id;
+      const before = store.reminderTiming(id);
+      store.snoozeReminder(id, 15);
+      toast('Snoozed for 15 minutes', {
+        action: 'Undo',
+        onAction: () => { store.restoreReminderTiming(id, before); tick(true); },
+      });
       tick(true);
     },
     toggle(btn) {

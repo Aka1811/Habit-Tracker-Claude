@@ -313,7 +313,14 @@ export default {
       toast('I’ll remind you again in 3 days');
     },
     finish() { openReview(todayKey()); },
-    'reopen-today'() { store.reopenDay(todayKey()); },
+    'reopen-today'() {
+      const backup = store.exportJSON();
+      store.reopenDay(todayKey());
+      toast('Today reopened. Finish it again when you’re ready.', {
+        action: 'Undo',
+        onAction: () => store.importJSON(backup),
+      });
+    },
     'review-pending'() {
       const [first] = store.pendingDays();
       if (first) openReview(first);
