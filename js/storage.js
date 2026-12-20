@@ -22,9 +22,14 @@ const memory = globalThis.__HT_TEST__ ? new Map() : null;
 const read = () => (memory ? memory.get(KEY) ?? null : localStorage.getItem(KEY));
 const write = text => (memory ? memory.set(KEY, text) : localStorage.setItem(KEY, text));
 
+// How big the saved data is (in characters), so the app can warn before storage runs out
+let lastSize = 0;
+export const savedSize = () => lastSize;
+
 export function loadState() {
   try {
     const raw = read();
+    lastSize = raw?.length ?? 0;
     return raw ? JSON.parse(raw) : null;
   } catch (err) {
     console.warn('Could not read saved data', err);
@@ -34,7 +39,9 @@ export function loadState() {
 
 export function saveState(state) {
   try {
-    write(JSON.stringify(state));
+    const text = JSON.stringify(state);
+    write(text);
+    lastSize = text.length;
     return true;
   } catch (err) {
     console.warn('Could not save data', err);

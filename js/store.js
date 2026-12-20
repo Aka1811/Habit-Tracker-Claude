@@ -84,9 +84,10 @@ export function subscribe(fn) {
 
 // quiet: save without redrawing the screen. Used while typing a note, where
 // a redraw would throw away the cursor position and the keyboard.
+// saved: false when the browser refused to save (storage full), so the app can warn
 function commit({ quiet = false } = {}) {
-  saveState(state);
-  listeners.forEach(fn => fn({ quiet }));
+  const saved = saveState(state);
+  listeners.forEach(fn => fn({ quiet, saved }));
 }
 
 const uid = () =>
@@ -222,7 +223,7 @@ export function habitStreak(habit) {
   const today = todayKey();
   const start = habit.createdAt ?? state.settings.startedOn;
   let n = 0;
-  for (let key = today, guard = 0; key >= start && guard < 1000; key = addDays(key, -1), guard++) {
+  for (let key = today, guard = 0; key >= start && guard < 36500; key = addDays(key, -1), guard++) {
     if (!habit.days.includes(weekday(key))) continue;
     const rec = state.days[key];
     if (!rec?.finished) {

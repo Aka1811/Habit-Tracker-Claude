@@ -20,8 +20,9 @@ import habits from './views/habits.js';
 import week from './views/week.js';
 import { startNudges } from './nudges.js';
 import { setupPWA, isInstalled } from './pwa.js';
-import { autoBackup } from './backup.js';
-import { protectStorage } from './storage.js';
+import { autoBackup, backupNow, backupToast } from './backup.js';
+import { protectStorage, savedSize } from './storage.js';
+import { toast } from './ui/toast.js';
 
 const views = { today, history, week, notes, quotes, reminders, habits };
 // Screens that live under another tab: Notes and Quotes share "Journal", the weekly review sits in History
@@ -100,10 +101,35 @@ document.querySelector('.tabbar').addEventListener('click', e => {
 
 window.addEventListener('hashchange', show);
 
-store.subscribe(({ quiet } = {}) => {
+store.subscribe(({ quiet, saved } = {}) => {
   applyTheme();
   if (!quiet) show();
+  storageWarning(saved);
 });
+
+/*
+  Browsers give a site about 5 MB. Normal use takes roughly 0.5 MB a year, so
+  this should take many years, but if it ever happens, say so instead of
+  silently not saving: warn when it's nearly full, and loudly when a save fails.
+*/
+const NEARLY_FULL = 4 * 1024 * 1024;
+let warnedAt = 0;
+function storageWarning(saved) {
+  const full = saved === false;
+  if (!full && savedSize() < NEARLY_FULL) return;
+  if (Date.now() - warnedAt < (full ? 60_000 : 6 * 3600_000)) return; // don't nag
+  warnedAt = Date.now();
+  toast(full
+    ? 'Storage is full, so your latest change wasn’t saved. Back up now so nothing is lost.'
+    : 'Storage is almost full. Back up your data to keep it safe.', {
+    action: 'Back up',
+    duration: 12_000,
+    onAction: async () => {
+      try { const res = await backupNow(); if (res) toast(backupToast(res)); }
+      catch (err) { toast(`Backup failed: ${err.message}`); }
+    },
+  });
+}
 
 // Let screens save anything half-typed when you close or hide the page
 window.addEventListener('pagehide', () => views[current]?.leave?.());
