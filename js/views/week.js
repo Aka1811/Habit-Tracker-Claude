@@ -133,7 +133,7 @@ function insightsHTML(w) {
 function habitsHTML(w) {
   if (!w.habits.length) return '';
   return html`
-    <h2 class="section-label">Habits this week</h2>
+    <h2 class="section-label">Repeating to-dos this week</h2>
     <section class="card pad week-habits">
       ${w.habits.map(h => html`
         <div class="wh-row">
