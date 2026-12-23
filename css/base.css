@@ -147,26 +147,6 @@ h1, h2, h3, p { margin: 0; }
 .tabbar a { position: relative; white-space: nowrap; }
 /* Six tabs on a narrow phone: tighten the labels a little */
 @media (max-width: 400px) { .tabbar a { font-size: 10.5px; letter-spacing: -.01em; } }
-/* Count of due reminders on the Reminders tab */
-.tabbar a[data-badge]::after {
-  content: attr(data-badge);
-  position: absolute;
-  top: 3px;
-  left: calc(50% + 6px);
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
-  border-radius: 9px;
-  background: var(--red);
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 18px;
-  text-align: center;
-  box-shadow: 0 0 0 2px var(--bg);
-  animation: badge-pop .4s var(--ease-spring);
-}
-@keyframes badge-pop { from { transform: scale(0); } }
 .tabbar a[aria-current="page"] { color: var(--accent); }
 .tabbar a[aria-current="page"] svg { transform: scale(1.06); }
 .tabbar a:active svg { transform: scale(.88); }
@@ -188,7 +168,6 @@ h1, h2, h3, p { margin: 0; }
   .tabbar a { flex-direction: row; gap: 7px; height: 44px; font-size: 15px; border-radius: 999px; }
   .tabbar svg { width: 20px; height: 20px; }
   .tabbar a[aria-current="page"] { background: var(--fill); }
-  .tabbar a[data-badge]::after { top: 4px; left: 22px; }
 }
 
 /* Respect people who turn off animations in their OS settings */
