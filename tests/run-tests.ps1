@@ -2,9 +2,12 @@
 #   powershell -ExecutionPolicy Bypass -File tests\run-tests.ps1
 # Starts the local server if it isn't running yet. Exit code 0 = all passed.
 
-param([int]$Port = 5500)
+# -Only store,dates runs just those files (tests/<name>.test.js).
+
+param([int]$Port = 5500, [string]$Only = '')
 $root = Split-Path $PSScriptRoot -Parent
 $url = "http://localhost:$Port/tests/"
+if ($Only) { $url += "?only=$Only" }
 
 # 1. Make sure the app's server is up
 $server = $null
@@ -24,7 +27,7 @@ $browser = @(
 if (-not $browser) { Write-Host "No Edge or Chrome found. Open $url in any browser instead."; exit 2 }
 
 # 3. Load the test page headless and read the finished page
-$profileDir = Join-Path $env:TEMP "habit-tracker-tests-profile"
+$profileDir = Join-Path $env:TEMP ("habit-tracker-tests-profile" + ($Only -replace '\W', '-'))
 $html = & $browser --headless=new --disable-gpu --no-first-run --user-data-dir="$profileDir" --virtual-time-budget=15000 --dump-dom $url 2>$null | Out-String
 
 if ($server) { Stop-Process -Id $server.Id -ErrorAction SilentlyContinue }

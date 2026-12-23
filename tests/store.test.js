@@ -8,7 +8,6 @@ import * as store from '../js/store.js';
 import { setClock, addDays } from '../js/dates.js';
 
 const EVERY = [0, 1, 2, 3, 4, 5, 6];
-const WEEKDAYS = [1, 2, 3, 4, 5];
 
 const noon = key => { const [y, m, d] = key.split('-').map(Number); return new Date(y, m - 1, d, 12); };
 const onDay = (key, fn) => { setClock(() => noon(key)); return fn?.(); };
@@ -76,26 +75,37 @@ describe('Store: daily cycle', () => {
 });
 
 describe('Store: streaks', () => {
-  test('a partial day breaks the streak; an unfinished today doesn’t', () => {
+  test('every finished day counts, however much got done; an unfinished today doesn’t break it', () => {
     fresh('2026-12-01');
     const h = onDay('2026-12-01', () => store.addItem({ type: 'habit', title: 'Water', days: EVERY }));
-    const h2 = onDay('2026-12-01', () => store.addItem({ type: 'habit', title: 'Read', days: EVERY }));
-    finish('2026-12-01', [h.id, h2.id]);
-    finish('2026-12-02', [h.id, h2.id]);
-    finish('2026-12-03', [h.id]);          // partial
-    finish('2026-12-04', [h.id, h2.id]);
-    finish('2026-12-05', [h.id, h2.id]);
-    onDay('2026-12-06');                    // today, not finished yet
-    deep(store.streaks(), { current: 2, best: 2 });
+    finish('2026-12-01', [h.id]);
+    finish('2026-12-02', []);               // nothing done, but the day was finished
+    finish('2026-12-03', [h.id]);
+    onDay('2026-12-04');                    // today, not finished yet
+    deep(store.streaks(), { current: 3, best: 3 });
+    finish('2026-12-04', [h.id]);
+    eq(store.streaks().current, 4, 'Finish day adds one');
+    onDay('2026-12-04', () => store.reopenDay('2026-12-04'));
+    eq(store.streaks().current, 3, 'Undo takes it back');
   });
 
-  test('rest days (nothing planned) don’t break a streak', () => {
-    fresh('2026-12-04'); // a Friday
-    const h = onDay('2026-12-04', () => store.addItem({ type: 'habit', title: 'Code', days: WEEKDAYS }));
-    finish('2026-12-04', [h.id]); // Fri
-    // Sat 5 + Sun 6: nothing due
-    finish('2026-12-07', [h.id]); // Mon
-    onDay('2026-12-08');
+  test('a forgotten or skipped day ends the streak, finishing it late saves it', () => {
+    fresh('2026-12-01');
+    const h = onDay('2026-12-01', () => store.addItem({ type: 'habit', title: 'Water', days: EVERY }));
+    finish('2026-12-01', [h.id]);
+    finish('2026-12-02', [h.id]);
+    finish('2026-12-04', [h.id]);
+    deep(store.streaks(), { current: 1, best: 2 }, 'the 3rd was forgotten');
+    onDay('2026-12-04', () => store.finishDay('2026-12-03', {}, {}));
+    deep(store.streaks(), { current: 4, best: 4 }, 'reviewed late');
+    onDay('2026-12-06', () => store.skipDays(['2026-12-05']));
+    deep(store.streaks(), { current: 0, best: 4 }, 'skipping ends it');
+  });
+
+  test('an empty day counts too, if you finish it', () => {
+    fresh('2026-12-04');
+    finish('2026-12-04');
+    finish('2026-12-05');
     eq(store.streaks().current, 2);
   });
 
@@ -118,15 +128,15 @@ describe('Store: backups', () => {
     eq(store.backupDue(noon('2026-12-20').getTime()), false);
   });
 
-  test('reminds a week after starting, then a week after each backup', () => {
+  test('reminds 10 days after starting, then 10 days after each backup', () => {
     fresh('2026-12-01');
     const h = onDay('2026-12-01', () => store.addItem({ type: 'habit', title: 'Walk', days: EVERY }));
     finish('2026-12-01', [h.id]);
-    eq(store.backupDue(noon('2026-12-05').getTime()), false, 'after 4 days');
-    eq(store.backupDue(noon('2026-12-08').getTime()), true, 'after a week');
-    store.markBackedUp('download', noon('2026-12-08').getTime());
-    eq(store.backupDue(noon('2026-12-10').getTime()), false, 'just backed up');
-    eq(store.backupDue(noon('2026-12-15').getTime()), true, 'a week later');
+    eq(store.backupDue(noon('2026-12-10').getTime()), false, 'after 9 days');
+    eq(store.backupDue(noon('2026-12-11').getTime()), true, 'after 10 days');
+    store.markBackedUp('download', noon('2026-12-11').getTime());
+    eq(store.backupDue(noon('2026-12-20').getTime()), false, '9 days after a backup');
+    eq(store.backupDue(noon('2026-12-21').getTime()), true, '10 days after a backup');
   });
 
   test('"Later" hides the reminder for 3 days', () => {

@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Simulated year · Habit Tracker</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="../icons/favicon-32.png">
+  <link rel="stylesheet" href="../css/tokens.css">
+  <link rel="stylesheet" href="../css/base.css">
+  <link rel="stylesheet" href="../css/components.css">
+  <!--
+    Watch a year of simulated use, then click around the real app filled with it.
+    Must run before any app code loads: keeps everything in memory, so your
+    real data, backups and backup folder are never touched.
+  -->
+  <script>globalThis.__HT_TEST__ = true;</script>
+  <script>
+    var h = new Date().getHours();
+    document.documentElement.dataset.theme = h >= 7 && h < 17 ? 'light' : 'dark';
+  </script>
+  <style>
+    .sim {
+      position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 20px;
+      background: color-mix(in srgb, var(--bg, #000) 30%, transparent);
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    }
+    .sim.out { display: none; }
+    .sim-card {
+      width: min(560px, 100%); max-height: calc(100vh - 40px); overflow: auto;
+      background: var(--card); border-radius: 26px; padding: 24px 22px 20px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, .18);
+    }
+    .sim-card h1 { font-size: 26px; margin: 0 0 4px; }
+    .sim-card .lead { color: var(--ink-2); margin: 0 0 18px; font-size: 15px; }
+    .sim-date { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+    .sim-date strong { font-size: 19px; }
+    .sim-date span { color: var(--ink-2); font-size: 14px; font-variant-numeric: tabular-nums; }
+    .sim-bar { height: 8px; border-radius: 4px; background: var(--fill); overflow: hidden; margin-bottom: 18px; }
+    .sim-bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 4px; }
+    [hidden] { display: none !important; }
+    /* 53 weeks side by side, shrinking to fit the card */
+    .sim-heat { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, auto); grid-auto-columns: 1fr; gap: 2px; margin-bottom: 18px; }
+    .sim-heat .hc { width: auto; height: auto; aspect-ratio: 1; border-radius: 2px; }
+    .sim-heat .hc.away { background: color-mix(in srgb, var(--orange) 35%, var(--card)); }
+    .sim-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 16px; }
+    .sim-stats div { background: var(--card-2); border-radius: 14px; padding: 10px 12px; }
+    .sim-stats strong { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+    .sim-stats span { color: var(--ink-2); font-size: 12.5px; }
+    .sim-log { list-style: none; margin: 0 0 16px; padding: 0; font-size: 13.5px; color: var(--ink-2); height: 92px; overflow: hidden; }
+    .sim-log li { padding: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sim-log li:first-child { color: var(--ink); }
+    .sim-result { font-size: 15px; margin: 0 0 14px; }
+    .sim-result.good { color: var(--green); font-weight: 600; }
+    .sim-result.bad { color: var(--red); font-weight: 600; white-space: pre-wrap; }
+    .sim-btns { display: grid; gap: 8px; }
+    .demo-pill {
+      position: fixed; top: calc(env(safe-area-inset-top) + 8px); left: 50%; transform: translateX(-50%); z-index: 80;
+      background: var(--orange); color: #fff; font-size: 12.5px; font-weight: 600; padding: 5px 12px; border-radius: 99px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, .15); white-space: nowrap;
+    }
+    .demo-pill a { color: inherit; text-decoration: underline; margin-left: 6px; }
+  </style>
+</head>
+<body>
+  <div class="aurora" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+  <main id="view" class="view" tabindex="-1"></main>
+
+  <nav class="tabbar" aria-label="Main">
+    <a href="#today" data-tab="today">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.4 2.7 2.7L16.2 9.5"/></svg>
+      <span>Today</span>
+    </a>
+    <a href="#history" data-tab="history">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>
+      <span>History</span>
+    </a>
+    <a href="#notes" data-tab="journal">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3.5h11a1.5 1.5 0 0 1 1.5 1.5v15.5H8a2 2 0 0 1-2-2V4a.5.5 0 0 1 .5-.5z"/><path d="M6 18.5a2 2 0 0 1 2-2h11M10 8h5M10 11.5h3.5"/></svg>
+      <span>Journal</span>
+    </a>
+    <a href="#remember" data-tab="remember">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 3.5h9A1.5 1.5 0 0 1 18 5v15.5l-6-4.3-6 4.3V5a1.5 1.5 0 0 1 1.5-1.5z"/></svg>
+      <span>Reminders</span>
+    </a>
+    <a href="#habits" data-tab="habits">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 2.5 20 5.5l-3 3"/><path d="M4 11.5v-2a4 4 0 0 1 4-4h12"/><path d="M7 21.5l-3-3 3-3"/><path d="M20 12.5v2a4 4 0 0 1-4 4H4"/></svg>
+      <span>Habits</span>
+    </a>
+  </nav>
+
+  <div id="overlay-root"></div>
+  <div id="toast-root" aria-live="polite"></div>
+
+  <section class="sim" aria-live="polite">
+    <div class="sim-card">
+      <h1>A simulated year</h1>
+      <p class="lead">A pretend person uses the app every day for a year: plans, locks, finishes, undoes, forgets it for a few days, changes habits. After every day the app's rules are checked. Your own data is never touched.</p>
+      <div class="sim-date"><strong data-s="date">Starting…</strong><span data-s="count"></span></div>
+      <div class="sim-bar"><i></i></div>
+      <div class="sim-heat" role="img" aria-label="Every day of the year, colored by how much got done"></div>
+      <div class="sim-stats">
+        <div><strong data-s="finished">0</strong><span>days finished</span></div>
+        <div><strong data-s="rate">–</strong><span>done overall</span></div>
+        <div><strong data-s="streak">0</strong><span>best streak</span></div>
+        <div><strong data-s="away">0</strong><span>days forgotten</span></div>
+        <div><strong data-s="undos">0</strong><span>undos used</span></div>
+        <div><strong data-s="kb">0 KB</strong><span>saved data</span></div>
+      </div>
+      <ul class="sim-log"></ul>
+      <p class="sim-result" hidden></p>
+      <div class="sim-btns">
+        <button type="button" class="btn block" data-s="open" hidden>Open the app with this year</button>
+        <button type="button" class="btn secondary block" data-s="fast">Skip to the end</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module">
+    import { simulate } from './simulate.js';
+    import * as store from '../js/store.js';
+    import { setClock, addDays, todayKey, formatLong, formatShort, mondayIndex } from '../js/dates.js';
+
+    const $ = s => document.querySelector(`[data-s="${s}"]`);
+    const sim = document.querySelector('.sim');
+    const heat = document.querySelector('.sim-heat');
+    const log = document.querySelector('.sim-log');
+    const result = document.querySelector('.sim-result');
+
+    // The year that ends today, so the app's screens line up with the real date
+    const end = todayKey();
+    const start = addDays(end, -365);
+
+    // One cell per day, Monday-first columns like the History heatmap
+    const cells = new Map();
+    for (let i = 0; i < mondayIndex(start); i++) heat.append(document.createElement('span'));
+    for (let k = start; k < end; k = addDays(k, 1)) {
+      const c = document.createElement('span');
+      c.className = 'hc';
+      c.title = formatShort(k);
+      heat.append(c);
+      cells.set(k, c);
+    }
+
+    let fast = false;
+    $('fast').addEventListener('click', () => { fast = true; $('fast').disabled = true; });
+
+    const say = text => {
+      const li = document.createElement('li');
+      li.textContent = text;
+      log.prepend(li);
+      while (log.children.length > 5) log.lastChild.remove();
+    };
+
+    let last = null;
+    let shown = 0;
+    const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+    async function onDay({ key, stats }) {
+      // Color every day that just got closed (more than one after time away)
+      for (let k = last ? addDays(last, 1) : start; k <= key; k = addDays(k, 1)) {
+        const c = cells.get(k);
+        if (!c) continue;
+        const rec = store.getDay(k);
+        c.className = `hc ${rec?.skipped || !rec ? 'away' : `l${store.dayLevel(k)}`}`;
+        if (rec?.finished && !rec.skipped && k === key) {
+          const done = rec.results.filter(r => r.status === 'done').length;
+          const missed = rec.results.find(r => r.status === 'missed');
+          say(`${formatShort(k)}: ${done} of ${rec.results.length} done${missed ? `, missed “${missed.title}”${missed.reason ? ` (${missed.reason})` : ''}` : ' 🎉'}${rec.rating ? `, rated ${rec.rating}/5` : ''}`);
+        } else if (k !== key) {
+          say(`${formatShort(k)}: app not opened`);
+        }
+      }
+      last = key;
+
+      $('date').textContent = formatLong(key);
+      $('count').textContent = `day ${stats.days} of ${stats.total}`;
+      document.querySelector('.sim-bar i').style.width = `${(stats.days / stats.total) * 100}%`;
+      $('finished').textContent = stats.finished;
+      $('away').textContent = stats.away;
+      $('undos').textContent = stats.undos;
+      $('kb').textContent = `${Math.round(stats.bytes / 1024)} KB`;
+      if (++shown % 7 === 0 || fast === false) {
+        const rate = store.completionRate(400);
+        $('rate').textContent = rate == null ? '–' : `${Math.round(rate * 100)}%`;
+        $('streak').textContent = store.streaks().best;
+      }
+      if (!fast) await sleep(22);
+      else if (shown % 20 === 0) await sleep(0);
+    }
+
+    try {
+      const res = await simulate({ start, end, seed: 42, onDay });
+      setClock(null); // back to the real clock
+      $('rate').textContent = `${Math.round(store.completionRate(400) * 100)}%`;
+      $('streak').textContent = store.streaks().best;
+      result.hidden = false;
+      result.className = 'sim-result good';
+      result.textContent = `✓ A full year with nothing lost or broken: ${res.finished} days finished, ${res.away} days forgotten, ${res.unlocks} plans unlocked, ${res.undos} finishes undone, ${res.notes} notes. Saved data: ${Math.round(res.bytes / 1024)} KB of about 5,000 KB.`;
+      $('date').textContent = 'Done';
+      $('fast').hidden = true;
+      $('open').hidden = false;
+      $('open').focus();
+    } catch (err) {
+      setClock(null);
+      result.hidden = false;
+      result.className = 'sim-result bad';
+      result.textContent = `✗ Something broke: ${err.message}`;
+      $('fast').hidden = true;
+    }
+
+    $('open').addEventListener('click', async () => {
+      sim.classList.add('out');
+      setTimeout(() => sim.remove(), 400);
+      const pill = document.createElement('div');
+      pill.className = 'demo-pill';
+      pill.innerHTML = 'Demo: simulated data, not yours <a href="../">Your app</a>';
+      document.body.append(pill);
+      location.hash = '#history';
+      await import('../js/app.js');
+    });
+  </script>
+</body>
+</html>

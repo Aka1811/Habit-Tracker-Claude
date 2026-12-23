@@ -2,10 +2,9 @@
   Long-use simulation: "will it still work 50 days in? 500?"
 
   1. Lives a full year of days on the fake clock (Jan 2027 → Jan 2028, so it
-     crosses both clock changes and New Year), the way a person would: plan,
-     lock, sometimes unlock, finish, sometimes undo, rate, write notes, forget
-     the app for a few days, add and remove habits. After every single day it
-     checks that nothing got lost or tangled.
+     crosses both clock changes and New Year), the way a person would; see
+     tests/simulate.js. After every single day it checks that nothing got lost
+     or tangled. You can watch the same year at tests/simulation.html.
   2. Builds 5 years of history in one go and times every screen and number,
      to make sure the app doesn't get slow or run out of storage.
 */
@@ -13,15 +12,20 @@ import { describe, test, eq, ok } from './harness.js';
 import * as store from '../js/store.js';
 import { setClock, addDays, fromKey, todayKey } from '../js/dates.js';
 import { weekStart, weekSummary, ratingLift, missedPattern } from '../js/insights.js';
+import { simulate } from './simulate.js';
 import today from '../js/views/today.js';
 import history from '../js/views/history.js';
 import week from '../js/views/week.js';
 import notes from '../js/views/notes.js';
 import quotes from '../js/views/quotes.js';
-import reminders from '../js/views/reminders.js';
+import hacks from '../js/views/hacks.js';
+import remember from '../js/views/remember.js';
 import habits from '../js/views/habits.js';
+import extra from '../js/views/extra.js';
+import settings from '../js/views/settings.js';
+import { repeats } from '../js/counts.js';
 
-const VIEWS = { today, history, week, notes, quotes, reminders, habits };
+const VIEWS = { today, history, week, notes, quotes, hacks, remember, habits, extra, settings };
 const LIMIT_BYTES = 5 * 1024 * 1024; // what browsers give a site in localStorage, roughly
 
 let seed = 42;
@@ -47,135 +51,43 @@ function renderView(name) {
   return ms;
 }
 
-// Things that must always be true, whatever happened before
-function checkInvariants(day) {
-  const s = store.getState();
-  const tk = todayKey();
-  for (const item of s.items) {
-    if (item.type !== 'todo' || item.date >= tk) continue;
-    // A to-do from a past day must belong to a closed day: none silently left behind
-    ok(s.days[item.date]?.finished, `${day}: to-do "${item.title}" stuck on unfinished ${item.date}`);
-  }
-  for (const [key, rec] of Object.entries(s.days)) {
-    if (!rec.finished) continue;
-    ok(Array.isArray(rec.results), `${key} has results`);
-    if (!rec.skipped) eq(rec.results.length, rec.plan.length, `${key}: every planned thing has a result`);
-  }
-  ok(store.pendingDays().length <= 7, `${day}: at most a week of forgotten days`);
-}
-
 describe('Long use: a year of days', () => {
   test('365 days of normal use, checked every day', async () => {
-    store.resetAll();
-    let k = '2027-01-01';
-    setClock(() => at(k, 8));
-    store.resetAll(); // starts on the fake "today"
-    for (const [title, days] of [['Drink water', [0, 1, 2, 3, 4, 5, 6]], ['Read 20 pages', [0, 1, 2, 3, 4, 5, 6]], ['Workout', [1, 3, 5]]]) {
-      store.addItem({ type: 'habit', title, days });
-    }
-    for (const q of ['Small steps every day.', 'Done is better than perfect.']) store.addQuote({ text: q });
-
-    let finishedDays = 0;
-    let undos = 0;
-    let away = 0;
-    const end = '2028-01-01';
-    while (k < end) {
-      setClock(() => at(k, 8));
-
-      // Sometimes the app isn't opened for a few days
-      if (rand() < 0.03) {
-        const gap = 1 + Math.floor(rand() * 4);
-        away += gap;
-        k = addDays(k, gap);
-        setClock(() => at(k, 8));
-        const pending = store.pendingDays();
-        if (pending.length) {
-          if (rand() < 0.5) store.skipDays(pending);
-          else for (const p of pending) { store.finishDay(p, {}, {}); }
+    let backups = 0;
+    const res = await simulate({
+      start: '2027-01-01',
+      end: '2028-01-01',
+      async onDay({ key, stats }) {
+        const next = addDays(key, 1);
+        // Once a month, every number the screens show must still work
+        if (fromKey(next).getDate() === 1) {
+          const tk = todayKey();
+          const { current, best } = store.streaks();
+          ok(current >= 0 && best >= current, `${next}: streaks make sense`);
+          const rate = store.completionRate(30);
+          ok(rate === null || (rate >= 0 && rate <= 1), `${next}: completion rate`);
+          store.topReasons();
+          for (const h of store.habits()) ok(store.habitStreak(h) >= 0, 'habit streak');
+          weekSummary(store.getState(), weekStart(addDays(tk, -7)), tk);
+          ratingLift(store.getState(), tk);
+          missedPattern(store.getState(), tk);
+          for (const name of Object.keys(VIEWS)) renderView(name);
         }
-      }
-
-      // Morning: plan the day (unless it was planned last night)
-      if (!store.isPlanned(k)) {
-        const n = Math.floor(rand() * 4);
-        for (let i = 0; i < n; i++) store.addItem({ type: 'todo', title: `Task ${k} #${i}`, date: k });
-        store.lockPlan(k);
-      }
-      // Oops, forgot something: Undo the lock, add it, lock again
-      if (rand() < 0.05) {
-        store.unlockPlan(k);
-        store.addItem({ type: 'todo', title: `Late add ${k}`, date: k });
-        store.lockPlan(k);
-      }
-      eq(store.activeDay(), k, `${k}: today is the day being worked on`);
-
-      // Now and then the habits change
-      if (rand() < 0.02) store.addItem({ type: 'habit', title: `New habit ${k}`, days: [1, 2, 3, 4, 5] });
-      if (rand() < 0.01 && store.habits().length > 2) store.deleteItem(pick(store.habits()).id);
-      if (rand() < 0.01) store.updateItem(pick(store.habits()).id, { title: `Renamed ${k}` });
-      if (rand() < 0.3) store.doneReminder(pick(store.reminders()).id);
-
-      // Evening: finish the day
-      setClock(() => at(k, 22));
-      const statuses = {};
-      const reasons = {};
-      for (const p of store.planFor(k)) {
-        statuses[p.itemId] = rand() < 0.75 ? 'done' : 'missed';
-        if (statuses[p.itemId] === 'missed') reasons[p.itemId] = pick(REASONS);
-      }
-      const rec = store.finishDay(k, statuses, reasons);
-      eq(rec.results.length, store.planFor(k).length, `${k}: results match the plan`);
-      // Finished by accident: Undo, then finish again
-      if (rand() < 0.05) {
-        undos++;
-        store.reopenDay(k);
-        ok(!store.isFinished(k), `${k}: reopened`);
-        store.finishDay(k, statuses, reasons);
-      }
-      finishedDays++;
-      if (rand() < 0.7) store.setRating(k, 1 + Math.floor(rand() * 5));
-      if (rand() < 0.4) store.setNote(k, NOTE.repeat(1 + Math.floor(rand() * 4)));
-      eq(store.activeDay(), addDays(k, 1), `${k}: after finishing, tomorrow is next`);
-
-      // Often, plan tomorrow tonight
-      if (rand() < 0.6) {
-        const t = addDays(k, 1);
-        store.addItem({ type: 'todo', title: `Planned ahead for ${t}`, date: t });
-        store.lockPlan(t);
-      }
-
-      k = addDays(k, 1);
-      setClock(() => at(k, 8));
-      checkInvariants(k);
-
-      // Once a month, every number the screens show must still work
-      if (fromKey(k).getDate() === 1) {
-        const tk = todayKey();
-        const { current, best } = store.streaks();
-        ok(current >= 0 && best >= current, `${k}: streaks make sense`);
-        const rate = store.completionRate(30);
-        ok(rate === null || (rate >= 0 && rate <= 1), `${k}: completion rate`);
-        store.topReasons();
-        for (const h of store.habits()) ok(store.habitStreak(h) >= 0, 'habit streak');
-        weekSummary(store.getState(), weekStart(addDays(tk, -7)), tk);
-        ratingLift(store.getState(), tk);
-        missedPattern(store.getState(), tk);
-        for (const name of Object.keys(VIEWS)) renderView(name);
-      }
-      // Every 100 days: a backup restores to exactly the same data
-      if (finishedDays % 100 === 0) {
-        const before = store.exportJSON();
-        store.importJSON(before);
-        eq(store.exportJSON(), before, `${k}: backup round trip`);
-      }
-      // Let the browser breathe between days
-      if (finishedDays % 30 === 0) await new Promise(r => setTimeout(r));
-    }
-
-    const bytes = JSON.stringify(store.getState()).length;
-    ok(finishedDays > 330, `lived ${finishedDays} days (${away} away, ${undos} undos)`);
-    ok(bytes < LIMIT_BYTES / 4, `a year of data is ${(bytes / 1024).toFixed(0)} KB, well under the limit`);
-    console.info(`[longrun] 1 year: ${finishedDays} days finished, ${away} days away, ${undos} undos, ${(bytes / 1024).toFixed(0)} KB saved`);
+        // Every 100 days: a backup restores to exactly the same data
+        if (stats.finished % 100 === 0 && stats.finished / 100 > backups) {
+          backups++;
+          const before = store.exportJSON();
+          store.importJSON(before);
+          eq(store.exportJSON(), before, `${next}: backup round trip`);
+        }
+        // Let the browser breathe between months
+        if (stats.finished % 30 === 0) await new Promise(r => setTimeout(r));
+      },
+    });
+    eq(res.days, 365, 'lived every day of the year');
+    eq(res.finished + res.away, 365, `every day was either finished or forgotten (${res.finished} + ${res.away})`);
+    ok(res.bytes < LIMIT_BYTES / 4, `a year of data is ${(res.bytes / 1024).toFixed(0)} KB, well under the limit`);
+    console.info(`[longrun] 1 year: ${res.finished} days finished, ${res.away} days away, ${res.undos} undos, ${res.unlocks} unlocks, ${(res.bytes / 1024).toFixed(0)} KB saved`);
     setClock(null);
   });
 });
@@ -235,6 +147,7 @@ describe('Long use: five years of history', () => {
     const time = (fn, n = 5) => { const t = performance.now(); for (let i = 0; i < n; i++) fn(); return (performance.now() - t) / n; };
     const timings = {
       save: time(() => JSON.stringify(store.getState())),
+      repeats: time(() => repeats(store.getState())),
       streaks: time(() => store.streaks()),
       habitStreaks: time(() => store.habits().forEach(h => store.habitStreak(h))),
       weekly: time(() => { weekSummary(store.getState(), weekStart(tk), tk); ratingLift(store.getState(), tk); missedPattern(store.getState(), tk); }),

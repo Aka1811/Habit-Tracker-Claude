@@ -22,15 +22,14 @@
   <script>globalThis.__HT_TEST__ = true;</script>
 </head>
 <body>
-  <p class="lead">Self-tests for the date, streak, reminder and insight rules. Your own data is never touched. <a href="../">Back to the app</a></p>
+  <p class="lead">Self-tests for the date, streak, counting and insight rules. Your own data is never touched. <a href="../">Back to the app</a> · <a href="simulation.html">Watch a simulated year</a></p>
   <main id="results"><h1>Running…</h1></main>
   <script type="module">
     import { run } from './harness.js';
-    import './dates.test.js';
-    import './store.test.js';
-    import './reminders.test.js';
-    import './insights.test.js';
-    import './longrun.test.js';
+    // tests/?only=store,dates runs just those files
+    const FILES = ['dates', 'store', 'update', 'counts', 'remember', 'affirmations', 'insights', 'longrun'];
+    const only = new URLSearchParams(location.search).get('only')?.split(',');
+    for (const f of FILES) if (!only || only.includes(f)) await import(`./${f}.test.js`);
     window.__TEST_RESULTS__ = await run(document.getElementById('results'));
   </script>
 </body>
