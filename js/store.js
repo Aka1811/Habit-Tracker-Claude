@@ -13,7 +13,7 @@
     4. Plan the next day, and around again.
 
   Shape of the data:
-    items: the templates
+    items: the to-dos. 'habit' = one that repeats, 'todo' = one that doesn't
       { id, type: 'habit', title, days: [0-6], createdAt: dayKey, order }
       { id, type: 'todo',  title, date: dayKey, order, carriedFrom? }
     days: the records, keyed by day
@@ -27,12 +27,15 @@
       }
     notes:  { '2026-12-19': 'free text' }     // one journal note per day
     quotes: [{ id, text, author }]
+    reminders: [{ id, emoji, title, url?, doneOn }]    // the Reminders tab
+    hacks: [{ id, text, when }]               // productivity hacks, in the Journal
+    extras: [{ id, text, date }]              // things you did beyond the plan
   The plan and results copy titles, so editing or deleting a habit later
   never changes a locked plan or rewrites history.
 */
 
 import { loadState, saveState } from './storage.js';
-import { todayKey, addDays, weekday, toKey } from './dates.js';
+import { todayKey, addDays, weekday } from './dates.js';
 
 const listeners = new Set();
 // Loaded at the very end of this file, once every constant it needs exists
@@ -42,14 +45,22 @@ function freshState() {
   // theme: 'time' (light 07–17, dark 17–07), 'system', 'light' or 'dark'
   return {
     version: 1, items: [], days: {}, notes: {}, quotes: [],
-    reminders: suggestedReminders(),
+    reminders: starterCards(),
+    hacks: [],
+    extras: [],
     settings: {
       theme: 'time', themeV: 2, startedOn: todayKey(),
-      remindFrom: '08:00', remindTo: '22:00', // interval reminders only nudge inside these hours
-      notify: false, // system notifications, once you allow them
       remindersSeeded: true,
     },
   };
+}
+
+// To-dos without a day (from a short-lived "Later" list) go onto the next day
+// that isn't planned yet, so they can't disappear.
+function withDates(items, days) {
+  let key = todayKey();
+  while (days[key]?.planned || days[key]?.finished) key = addDays(key, 1);
+  return items.map(i => (i.type === 'todo' && !i.date ? { ...i, date: key } : i));
 }
 
 // Fills in anything missing, so older or hand-edited saves still load.
@@ -65,12 +76,14 @@ function migrate(saved) {
   return {
     ...base,
     ...saved,
-    items: Array.isArray(saved.items) ? saved.items : [],
+    items: withDates(Array.isArray(saved.items) ? saved.items : [], saved.days ?? {}),
     days: saved.days && typeof saved.days === 'object' ? saved.days : {},
     notes: saved.notes && typeof saved.notes === 'object' ? saved.notes : {},
     quotes: Array.isArray(saved.quotes) ? saved.quotes : [],
-    // Saves from before reminders existed get the 10 suggestions once
-    reminders: Array.isArray(saved.reminders) ? saved.reminders : saved.settings?.remindersSeeded ? [] : suggestedReminders(),
+    // Saves from before this list existed get the starter cards once
+    reminders: Array.isArray(saved.reminders) ? saved.reminders : saved.settings?.remindersSeeded ? [] : starterCards(),
+    hacks: Array.isArray(saved.hacks) ? saved.hacks : [],
+    extras: Array.isArray(saved.extras) ? saved.extras : [],
     settings: { ...settings, remindersSeeded: true },
   };
 }
@@ -155,40 +168,29 @@ export function pendingDays() {
   return out.reverse(); // oldest first
 }
 
-// 'perfect' | 'partial' | 'skipped' | 'open' (not finished) | 'rest' (nothing planned)
-function outcome(key) {
-  const rec = state.days[key];
-  if (rec?.finished) {
-    if (rec.skipped) return 'skipped';
-    if (!rec.results.length) return 'rest';
-    return rec.results.every(r => r.status === 'done') ? 'perfect' : 'partial';
-  }
-  return planFor(key).length ? 'open' : 'rest';
-}
+const isCompleted = key => !!state.days[key]?.finished && !state.days[key].skipped;
 
-// A streak = days in a row where you did everything. Rest days don't break it.
+/*
+  A streak = days in a row where you clicked "Finish day". It doesn't matter
+  how much of the list got done. Skipping a day, or never finishing it, ends
+  the streak; today only counts once it's finished, but doesn't break it.
+*/
 export function streaks() {
   const today = todayKey();
-  const start = state.settings.startedOn;
 
   let current = 0;
-  let key = outcome(today) === 'perfect' ? today : addDays(today, -1);
-  while (key >= start) {
-    const o = outcome(key);
-    if (o === 'perfect') current++;
-    else if (o !== 'rest') break;
-    key = addDays(key, -1);
-  }
+  let key = isCompleted(today) ? today : addDays(today, -1);
+  for (; isCompleted(key); key = addDays(key, -1)) current++;
 
   let best = 0;
   let run = 0;
-  for (let k = start; k <= today; k = addDays(k, 1)) {
-    const o = outcome(k);
-    if (o === 'perfect') best = Math.max(best, ++run);
-    else if (o === 'rest' || (k === today && o === 'open')) continue;
-    else run = 0;
+  let prev = null;
+  for (const k of Object.keys(state.days).filter(isCompleted).sort()) {
+    run = prev && addDays(prev, 1) === k ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = k;
   }
-  return { current, best: Math.max(best, current) };
+  return { current, best };
 }
 
 // Share of planned things done over the last `n` finished days
@@ -460,184 +462,161 @@ export function addStarterQuotes() {
 
 /* ---------- Reminders ----------
 
-  Small nudges for things you forget. Two kinds:
-    kind 'every': every N minutes, but only inside your reminder hours
-                  (settings.remindFrom → remindTo), counted from the last time you tapped Done
-    kind 'daily': once a day at a set time ("at": "HH:MM")
-  Each reminder: { id, emoji, title, kind, every, at, on, last, snooze, notified, createdAt }
-    last     = when you last tapped Done (ms)
-    snooze   = "Later" was tapped: due again at this time (ms)
-    notified = the due time we already pinged you for, so each one pings only once
+  Small cards you scroll through, so you remember something by coming across it
+  ("dentist check-up"). No schedule, no alarms.
+
+  Each card: { id, emoji, title, url?, doneOn }
+    doneOn = the day you ticked it off, or null
+  Old saves have extra timer fields in here (every, at, last…). They are left
+  alone and simply not used any more.
 */
 
-const MIN = 60_000;
-
-// The 10 built-in suggestions. `on` = switched on from the start.
-export const SUGGESTED_REMINDERS = [
-  { emoji: '💧', title: 'Drink some water', kind: 'every', every: 60, on: true },
-  { emoji: '👀', title: 'Look away from the screen for 20 seconds', kind: 'every', every: 45, on: true },
-  { emoji: '🧍', title: 'Stand up and stretch', kind: 'every', every: 90, on: true },
-  { emoji: '🪑', title: 'Check your posture, drop your shoulders', kind: 'every', every: 120, on: false },
-  { emoji: '🪟', title: 'Open a window and air out the room', kind: 'every', every: 180, on: true },
-  { emoji: '🌬️', title: 'Take three slow, deep breaths', kind: 'every', every: 240, on: false },
-  { emoji: '💊', title: 'Take your vitamins', kind: 'daily', at: '09:00', on: false },
-  { emoji: '☀️', title: 'Step outside for some daylight', kind: 'daily', at: '13:00', on: false },
-  { emoji: '🧹', title: 'Five-minute tidy-up', kind: 'daily', at: '19:00', on: false },
-  { emoji: '📝', title: 'Finish your day and plan tomorrow', kind: 'daily', at: '20:30', on: true },
+export const STARTER_CARDS = [
+  ['🦷', 'Dentist check-up'],
+  ['🚗', 'Clean the car interior'],
+  ['🕸️', 'Get the cobwebs out of the corners'],
+  ['📺', 'Watch that video you saved in Watch later'],
+  ['🩺', 'Yearly check-up at the doctor'],
+  ['👓', 'Get your eyes checked'],
+  ['💇', 'Book a haircut'],
+  ['🪥', 'Get a new toothbrush'],
+  ['🧊', 'Defrost the freezer'],
+  ['🪟', 'Wash the windows and curtains'],
+  ['🛏️', 'Wash the pillows and blankets'],
+  ['👕', 'Give away clothes you don’t wear'],
+  ['🎁', 'Think of a gift for the next birthday'],
+  ['💾', 'Save your phone photos somewhere safe'],
+  ['💳', 'Cancel subscriptions you don’t use'],
+  ['🔑', 'Change your old passwords'],
+  ['🛞', 'Check the tire pressure'],
+  ['👵', 'Visit your grandparents'],
 ];
 
-function makeReminder(r) {
-  return {
-    id: uid(), emoji: r.emoji || '🔔', title: r.title, kind: r.kind,
-    every: r.every ?? 60, at: r.at ?? '09:00', on: r.on ?? true,
-    last: null, snooze: null, notified: null, createdAt: Date.now(),
-  };
-}
-function suggestedReminders() { return SUGGESTED_REMINDERS.map(makeReminder); }
+// Suggestions that earlier versions put in by themselves ("Drink some water"…).
+// They don't fit here any more, so they wait under "Old suggestions" at
+// the bottom. Nothing is deleted, and anything you wrote yourself is not affected.
+const OLD_SUGGESTIONS = new Set(`
+Drink some water|Look away from the screen for 20 seconds|Stand up and stretch|Check your posture, drop your shoulders
+Open a window and air out the room|Take three slow, deep breaths|Take your vitamins|Step outside for some daylight
+Five-minute tidy-up|Finish your day and plan tomorrow|Go for a 10-minute walk|Read a few pages of a book
+Call someone you haven’t talked to in a while|Do 10 push-ups|Put on one song and do nothing else
+Throw out three things you don’t need|Cook something you’ve never made|Leave your phone in another room for an hour
+Write down what’s on your mind|Spend 15 minutes learning something new|Get tomorrow’s clothes ready
+Clean up old photos on your phone|Start the thing you’re avoiding, just for 5 minutes|Plan something fun for the weekend
+Charge your headphones|Water the plants|Change the bed sheets|Wash your water bottle|Clean your phone screen|Cut your nails
+Call your family|Check the fridge for old food|Empty the small trash cans|Clean out your bag|Delete photos you don’t need
+Check subscriptions you don’t use`.trim().split(/[|\n]/));
 
-export const reminders = () => state.reminders;
-export const getReminder = id => state.reminders.find(r => r.id === id);
+const makeCard = ({ emoji, title, url = null }) =>
+  ({ id: uid(), emoji: emoji || '📌', title: title.trim(), ...(url ? { url } : {}), doneOn: null, createdAt: Date.now() });
+function starterCards() { return STARTER_CARDS.map(([emoji, title]) => makeCard({ emoji, title })); }
 
-// Today's date at "HH:MM", as ms. `base` picks the day.
-function atTime(base, hhmm) {
-  const [h, m] = hhmm.split(':').map(Number);
-  const d = new Date(base);
-  d.setHours(h, m, 0, 0);
-  return d.getTime();
-}
-const nextDayAt = (t, hhmm) => { const d = new Date(t); d.setDate(d.getDate() + 1); return atTime(d, hhmm); };
+export const cards = () => state.reminders;
+export const getCard = id => state.reminders.find(r => r.id === id);
 
-// Interval reminders only count inside reminder hours. A time outside them
-// moves to the start of the next window plus one interval, so the morning
-// doesn't begin with every reminder going off at once.
-function intoWindow(t, everyMin) {
-  const { remindFrom: from, remindTo: to } = state.settings;
-  const start = atTime(t, from);
-  const end = atTime(t, to);
-  if (t < start) return start + everyMin * MIN;
-  if (t >= end) return nextDayAt(t, from) + everyMin * MIN;
-  return t;
+// 'now' (showing), 'done' (ticked off) or 'old' (a suggestion from an earlier version).
+// Every card made here has a doneOn, so only entries from before can be 'old'.
+export function cardStatus(card) {
+  if (card.doneOn) return 'done';
+  return card.doneOn === undefined && OLD_SUGGESTIONS.has(card.title) ? 'old' : 'now';
 }
 
-/*
-  When is this reminder next due? Returns { at, span } in ms:
-  `at` can be in the past (it's due now), `span` is the full cycle length,
-  used to draw how far along the ring is. Null when switched off.
-*/
-export function nextDue(r, now = Date.now()) {
-  if (!r.on) return null;
-  if (r.kind === 'daily') {
-    const span = 24 * 60 * MIN;
-    if (r.snooze) return { at: r.snooze, span };
-    let occ = atTime(now, r.at); // today's time
-    if (occ > now) occ = atTime(now - span, r.at); // not yet: the last one was yesterday's
-    const doneThatDay = r.last && toKey(new Date(r.last)) === toKey(new Date(occ));
-    if (!doneThatDay && occ >= r.createdAt) return { at: occ, span }; // due (still open)
-    const next = occ > now ? occ : nextDayAt(occ, r.at);
-    return { at: next, span };
-  }
-  const span = r.every * MIN;
-  if (r.snooze) return { at: r.snooze, span };
-  const base = Math.max(r.last ?? 0, r.createdAt);
-  let at = intoWindow(base + span, r.every);
-  // Missed it and the reminder hours ended? Don't nag at night: start fresh tomorrow.
-  if (at <= now && intoWindow(now, r.every) !== now) at = intoWindow(now, r.every);
-  return { at, span };
+export function addCard(data) {
+  const card = makeCard(data);
+  state.reminders.push(card);
+  commit();
+  return card;
 }
 
-export const reminderIsDue = (r, now = Date.now()) => { const n = nextDue(r, now); return !!n && n.at <= now; };
-
-// Due reminders, the longest-waiting first
-export const dueReminders = (now = Date.now()) =>
-  state.reminders.filter(r => reminderIsDue(r, now)).sort((a, b) => nextDue(a, now).at - nextDue(b, now).at);
-
-// Done / Later save quietly (no full redraw) so tapping a nudge never
-// disturbs what you're doing on another screen. The reminder engine redraws
-// what's needed.
-export function doneReminder(id) {
-  const r = getReminder(id);
-  if (!r) return;
-  r.last = Date.now();
-  r.snooze = null;
-  commit({ quiet: true });
-}
-
-export function snoozeReminder(id, minutes = 15) {
-  const r = getReminder(id);
-  if (!r) return;
-  r.snooze = Date.now() + minutes * MIN;
-  commit({ quiet: true });
-}
-
-// For Undo after Done / Later: copy the timing fields, and put them back
-export function reminderTiming(id) {
-  const r = getReminder(id);
-  return r ? { last: r.last, snooze: r.snooze, notified: r.notified } : null;
-}
-
-export function restoreReminderTiming(id, timing) {
-  const r = getReminder(id);
-  if (!r || !timing) return;
-  Object.assign(r, timing);
-  commit({ quiet: true });
-}
-
-export function markNotified(id, at) {
-  const r = getReminder(id);
-  if (r) { r.notified = at; commit({ quiet: true }); }
-}
-
-export function toggleReminder(id) {
-  const r = getReminder(id);
-  if (!r) return;
-  r.on = !r.on;
-  r.snooze = null;
-  if (r.on) r.last = Date.now(); // switching on starts a fresh cycle (no instant nudge)
+export function updateCard(id, patch) {
+  const card = getCard(id);
+  if (!card) return;
+  Object.assign(card, patch);
   commit();
 }
 
-export function addReminder(data) {
-  const r = makeReminder(data);
-  state.reminders.push(r);
-  commit();
-  return r;
+// Tick a card off, or bring it back (doneOn = null). Returns a function that undoes it.
+export function setCardDone(id, doneOn = todayKey()) {
+  const card = getCard(id);
+  if (!card) return null;
+  const before = card.doneOn ?? null;
+  updateCard(id, { doneOn });
+  return () => updateCard(id, { doneOn: before });
 }
 
-export function updateReminder(id, patch) {
-  const r = getReminder(id);
-  if (!r) return;
-  const timingChanged = ['kind', 'every', 'at'].some(k => k in patch && patch[k] !== r[k]);
-  Object.assign(r, patch);
-  if (timingChanged) { r.last = Date.now(); r.snooze = null; }
-  commit();
-}
-
-export function deleteReminder(id) {
+export function deleteCard(id) {
   state.reminders = state.reminders.filter(r => r.id !== id);
   commit();
 }
 
-export function setRemindHours(from, to) {
-  if (!from || !to || to <= from) return false;
-  Object.assign(state.settings, { remindFrom: from, remindTo: to });
-  commit();
-  return true;
-}
+export const missingStarterCards = () =>
+  STARTER_CARDS.filter(([, title]) => !state.reminders.some(r => sameText(r.title, title)));
 
-export function setNotify(on) {
-  state.settings.notify = on;
-  commit();
-}
-
-export const missingSuggestedReminders = () =>
-  SUGGESTED_REMINDERS.filter(s => !state.reminders.some(r => sameText(r.title, s.title)));
-
-export function addSuggestedReminders() {
-  const missing = missingSuggestedReminders();
-  missing.forEach(s => state.reminders.push(makeReminder(s)));
+export function addStarterCards() {
+  const missing = missingStarterCards();
+  missing.forEach(([emoji, title]) => state.reminders.push(makeCard({ emoji, title })));
   commit();
   return missing.length;
 }
+
+/* ---------- Hacks ----------
+  Productivity tricks you write down for the day you get stuck.
+  { id, text, when, createdAt }   when = "helps when…" (optional)
+*/
+
+export const hacks = () => state.hacks;
+export const getHack = id => state.hacks.find(h => h.id === id);
+
+export function addHack({ text, when = '' }) {
+  const hack = { id: uid(), text: text.trim(), when: when.trim(), createdAt: Date.now() };
+  state.hacks.push(hack);
+  commit();
+  return hack;
+}
+
+export function updateHack(id, patch) {
+  const hack = getHack(id);
+  if (!hack) return;
+  Object.assign(hack, patch);
+  commit();
+}
+
+export function deleteHack(id) {
+  state.hacks = state.hacks.filter(h => h.id !== id);
+  commit();
+}
+
+/* ---------- Extra ----------
+  Things you did that weren't on the plan: { id, text, date, createdAt }.
+  Kept apart from the day records, so they never change a plan or its results.
+*/
+
+export const extras = () =>
+  [...state.extras].sort((a, b) => (a.date === b.date ? b.createdAt - a.createdAt : a.date < b.date ? 1 : -1));
+export const extrasOn = key => state.extras.filter(x => x.date === key);
+export const getExtra = id => state.extras.find(x => x.id === id);
+
+export function addExtra(text, date = todayKey()) {
+  const extra = { id: uid(), text: text.trim(), date, createdAt: Date.now() };
+  state.extras.push(extra);
+  commit();
+  return extra;
+}
+
+export function updateExtra(id, patch) {
+  const extra = getExtra(id);
+  if (!extra) return;
+  Object.assign(extra, patch);
+  commit();
+}
+
+export function deleteExtra(id) {
+  state.extras = state.extras.filter(x => x.id !== id);
+  commit();
+}
+
+// Already on that day's to-do list?
+export const hasTodo = (title, key) => planFor(key).some(p => sameText(p.title, title));
 
 // A random quote, never the same one twice in a row (if there's a choice)
 export function randomQuote(excludeId) {
@@ -650,15 +629,16 @@ export function randomQuote(excludeId) {
 export const exportJSON = () => JSON.stringify(state, null, 2);
 
 const DAY_MS = 864e5;
-const hasHistory = () => Object.values(state.days).some(d => d.finished) || noteDays().length > 0;
+const BACKUP_DAYS = 10;
+const hasHistory = () => Object.values(state.days).some(d => d.finished) || noteDays().length > 0 || state.hacks.length > 0 || state.extras.length > 0;
 
-// Time for the weekly "back up your data" card? Only once there's something worth saving.
+// Time for the "back up your data" card (every 10 days)? Only once there's something worth saving.
 export function backupDue(at = Date.now()) {
   const s = state.settings;
   if (!hasHistory()) return false;
   if (s.backupSnoozeUntil && at < s.backupSnoozeUntil) return false;
   const since = s.lastBackupAt ?? new Date(`${s.startedOn}T00:00`).getTime();
-  return at - since >= 7 * DAY_MS;
+  return at - since >= BACKUP_DAYS * DAY_MS;
 }
 
 // where: 'folder' | 'download' | 'share'
@@ -755,13 +735,13 @@ export function loadSample() {
 
   const quotes = STARTER_QUOTES.map(([text, author]) => ({ id: uid(), text, author }));
 
-  state = { version: 1, items: [...habitList, ...todos], days, notes, quotes, reminders: state.reminders, settings: { ...state.settings, startedOn: start } };
+  state = { version: 1, items: [...habitList, ...todos], days, notes, quotes, reminders: state.reminders, hacks: state.hacks, extras: state.extras, settings: { ...state.settings, startedOn: start } };
   // Today is already planned and locked, so you land on the read-only list
   state.days[today] = { planned: true, plan: itemsFor(today).map(snapshot), finished: false, results: [], carried: [] };
   commit();
 }
 
 /* ---------- Load the saved data ----------
-   Last line on purpose: migrate() may build the suggested reminders, which
+   Last line on purpose: migrate() may build the starter cards, which
    needs constants defined further up (a `const` can't be used before its line runs). */
 state = migrate(loadState());

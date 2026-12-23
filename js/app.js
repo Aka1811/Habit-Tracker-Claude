@@ -15,23 +15,28 @@ import today from './views/today.js';
 import history from './views/history.js';
 import notes from './views/notes.js';
 import quotes from './views/quotes.js';
-import reminders from './views/reminders.js';
+import hacks from './views/hacks.js';
+import remember from './views/remember.js';
 import habits from './views/habits.js';
+import extra from './views/extra.js';
+import settings from './views/settings.js';
 import week from './views/week.js';
-import { startNudges } from './nudges.js';
 import { setupPWA, isInstalled } from './pwa.js';
 import { autoBackup, backupNow, backupToast } from './backup.js';
 import { protectStorage, savedSize } from './storage.js';
 import { toast } from './ui/toast.js';
 
-const views = { today, history, week, notes, quotes, reminders, habits };
-// Screens that live under another tab: Notes and Quotes share "Journal", the weekly review sits in History
-const TAB_OF = { notes: 'journal', quotes: 'journal', week: 'history' };
+const views = { today, history, week, notes, quotes, hacks, remember, habits, extra, settings };
+// Old addresses that still work (bookmarks, app shortcuts)
+const MOVED = { reminders: 'remember', ideas: 'remember', later: 'extra' };
+// Screens that live under another tab: Notes, Quotes and Hacks share "Journal", and so on
+const TAB_OF = { notes: 'journal', quotes: 'journal', hacks: 'journal', week: 'history', extra: 'habits', settings: 'habits' };
 const main = document.getElementById('view');
 let current = null;
 
 const routeName = () => {
-  const name = location.hash.slice(1);
+  const hash = location.hash.slice(1);
+  const name = MOVED[hash] ?? hash;
   return views[name] ? name : 'today';
 };
 
@@ -56,7 +61,7 @@ function show() {
       if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     });
-    // The Journal tab brings you back to whichever part (Notes or Quotes) you used last
+    // The Journal tab brings you back to whichever part (Notes, Quotes or Hacks) you used last
     if (tab === 'journal') document.querySelector('.tabbar a[data-tab="journal"]').href = `#${name}`;
   }
 }
@@ -149,7 +154,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) appl
 
 applyTheme();
 show();
-startNudges({ route: routeName });
 
 // Installable app + offline (sw.js), and keeping your data safe
 // (Not in the simulated-year demo, tests/simulation.html, which runs on in-memory data)
