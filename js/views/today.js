@@ -22,6 +22,7 @@ import { openReview } from './review.js';
 import { openWeek } from './week.js';
 import { backupNow, backupToast, lastBackupText } from '../backup.js';
 import { weekToReview, weekSummary } from '../insights.js';
+import { affirmations, honestLines } from '../affirmations.js';
 
 /* ---------- Gentle cards: weekly review, backup ---------- */
 
@@ -71,17 +72,19 @@ function dismissCard(btn, then) {
   setTimeout(then, 320);
 }
 
-/* ---------- Quote bubble ---------- */
+/* ---------- Quote bubble (quotes + affirmations) ---------- */
 
 /*
   The quotes loop: each one stays for a few seconds (the thin bar at the
   bottom fills up), then the next slides in. The order is shuffled, and every
   quote is shown once before the list reshuffles and starts over.
-  Swiping skips ahead. The CSS pauses the bar while you hover or hold the
+  Affirmations ("You got 14 things done this week") take turns with them: one
+  first, then one after every two quotes. Swiping skips ahead. The CSS pauses the bar while you hover or hold the
   bubble, or while a sheet or Finish day is open.
 */
 let quoteId = null; // remembered between redraws, so the quote doesn't jump
 let queue = [];     // ids still to show in this round
+const shown = new Map(); // affirmation id → how often it came up since you opened the app
 
 function shuffle(list) {
   const a = [...list];
@@ -92,27 +95,53 @@ function shuffle(list) {
   return a;
 }
 
-function nextQuoteId() {
-  const ids = store.quotes().map(q => q.id);
-  queue = queue.filter(id => ids.includes(id)); // forget deleted quotes
-  if (!queue.length) {
-    // New round with every quote; if the one on screen came up first, move it to the end
-    queue = shuffle(ids);
-    if (queue.length > 1 && queue[0] === quoteId) queue.push(queue.shift());
-  }
-  return queue.shift() ?? ids[0] ?? null;
+// Affirmations and honest lines, taking turns: good, honest, good, honest…
+function cheers() {
+  const good = affirmations(store.getState(), todayKey(), store.streaks().current);
+  const honest = honestLines(store.getState(), todayKey());
+  const mixed = [];
+  while (good.length || honest.length) mixed.push(...good.splice(0, 1), ...honest.splice(0, 1));
+  return mixed;
+}
+// Everything the bubble can show. An affirmation's or honest line's id starts with "aff:".
+const bubbles = () => [...cheers(), ...store.quotes()];
+
+function newRound() {
+  const quotes = shuffle(store.quotes().map(q => q.id));
+  // The most important affirmation leads; ones you've already seen go last
+  const kind = cheers().map(a => a.id).sort((a, b) => (shown.get(a) ?? 0) - (shown.get(b) ?? 0));
+  if (!quotes.length) return kind;
+  const round = [];
+  while (quotes.length) round.push(...kind.splice(0, 1), ...quotes.splice(0, 2));
+  return round;
 }
 
+function nextQuoteId() {
+  const ids = bubbles().map(q => q.id);
+  queue = queue.filter(id => ids.includes(id)); // forget deleted quotes
+  if (!queue.length) {
+    // New round; if the one on screen came up first, move it to the end
+    queue = newRound();
+    if (queue.length > 1 && queue[0] === quoteId) queue.push(queue.shift());
+  }
+  const id = queue.shift() ?? ids[0] ?? null;
+  if (id?.startsWith('aff:')) shown.set(id, (shown.get(id) ?? 0) + 1);
+  return id;
+}
+
+const findBubble = id => bubbles().find(q => q.id === id);
+
 function currentQuote() {
-  if (!store.getQuote(quoteId)) quoteId = nextQuoteId();
-  return store.getQuote(quoteId);
+  if (!findBubble(quoteId)) quoteId = nextQuoteId();
+  return findBubble(quoteId);
 }
 
 function bubbleHTML(q) {
-  const many = store.quotes().length > 1;
+  const many = bubbles().length > 1;
+  const kind = q.id.startsWith('aff:');
   return html`
-    <figure class="quote-bubble" tabindex="0" aria-label="Quote. Swipe it, or press Enter, to see another.">
-      <span class="qmark" aria-hidden="true">“</span>
+    <figure class="quote-bubble ${q.honest ? 'honest' : kind ? 'cheer' : ''}" tabindex="0" aria-label="${q.honest ? 'Look into this' : kind ? 'Well done' : 'Quote'}. Swipe it, or press Enter, to see another.">
+      <span class="qmark" aria-hidden="true">${q.honest ? icon.flag : kind ? icon.sparkle : '“'}</span>
       <blockquote>${q.text}</blockquote>
       ${q.author ? html`<figcaption>${q.author}</figcaption>` : ''}
       ${many ? html`<span class="quote-hint">Swipe for another</span><span class="quote-timer" aria-hidden="true"><i></i></span>` : ''}
@@ -129,10 +158,10 @@ function quoteHTML() {
 // below doesn't jump up and down every time the loop moves on.
 function reserveQuoteHeight(root) {
   const wrap = root.querySelector('.quote-wrap');
-  if (!wrap || store.quotes().length < 2) return;
+  if (!wrap || bubbles().length < 2) return;
   const probe = document.createElement('div');
   probe.style.cssText = 'position:absolute;left:0;right:0;top:0;visibility:hidden;pointer-events:none';
-  probe.innerHTML = store.quotes().map(q => String(bubbleHTML(q))).join('');
+  probe.innerHTML = bubbles().map(q => String(bubbleHTML(q))).join('');
   wrap.append(probe);
   const tallest = Math.max(...[...probe.children].map(c => c.offsetHeight));
   probe.remove();
@@ -143,7 +172,7 @@ function reserveQuoteHeight(root) {
 function mountQuote(root) {
   const wrap = root.querySelector('.quote-wrap');
   const bubble = wrap?.querySelector('.quote-bubble:not(.leaving)');
-  if (!bubble || store.quotes().length < 2) return;
+  if (!bubble || bubbles().length < 2) return;
   const swipe = makeSwipeable(bubble, {
     onSwipe(dir) {
       // A softer exit than the finish-day cards: slide a little and fade
@@ -153,7 +182,7 @@ function mountQuote(root) {
 
       quoteId = nextQuoteId();
       const holder = document.createElement('div');
-      holder.innerHTML = bubbleHTML(store.getQuote(quoteId));
+      holder.innerHTML = bubbleHTML(findBubble(quoteId));
       const next = holder.firstElementChild;
 
       // Quotes have different lengths: grow/shrink the space smoothly
@@ -180,7 +209,7 @@ function header(key, { add = false } = {}) {
   return html`
     <header class="top">
       <div><p class="eyebrow">${formatLong(key)}</p><h1>${key === todayKey() ? 'Today' : 'Tomorrow'}</h1></div>
-      ${add ? html`<button type="button" class="icon-btn" data-action="new" aria-label="Add a habit or to-do">${icon.plus}</button>` : ''}
+      ${add ? html`<button type="button" class="icon-btn" data-action="new" aria-label="Add a to-do">${icon.plus}</button>` : ''}
     </header>`;
 }
 
@@ -204,12 +233,13 @@ function todayResultHTML() {
   const { done, total } = store.dayStats(todayKey());
   const p = total ? done / total : 0;
   const rating = ratingInfo(store.getRating(todayKey()));
+  const streak = store.streaks().current;
   return html`
     <section class="card mini-result">
       <div class="ring-wrap">${ringSVG(p, 44, 5)}</div>
       <div class="text">
         <p class="mini-title">Today: ${done} of ${total} done${rating ? html` · <span style="color:${rating.color}">${rating.label}</span>` : ''}</p>
-        <a href="#history" class="mini-link">See details in History</a>
+        ${streak ? html`<span class="mini-streak">🔥 ${streak}-day streak</span> · ` : ''}<a href="#history" class="mini-link">History</a>
       </div>
       <button type="button" class="link-btn" data-action="reopen-today">Redo</button>
     </section>`;
@@ -221,7 +251,7 @@ function planningHTML(key) {
     ${header(key, { add: true })}
     ${isToday ? '' : todayResultHTML()}
     <div class="status-line planning">${icon.flag}<span>Planning ${isToday ? 'today' : 'tomorrow'}</span></div>
-    <p class="lead">Habits that repeat on this day are added for you. Add your to-dos, put everything in order, then lock the plan.
+    <p class="lead">${store.habits().length ? 'To-dos that repeat are already here. ' : ''}Add your to-dos, put everything in order, then lock the plan.
       You won't be able to change it after that.</p>
     ${planListHTML(key)}
     <div class="finish-bar"><div>
@@ -239,7 +269,7 @@ function lockedTodayHTML(key) {
         <p class="big">${total ? `${total} thing${total === 1 ? '' : 's'} planned` : 'Rest day'}</p>
         <p class="small">${icon.lock} Your plan is locked. Mark what you did when you finish the day.</p>
       </div>
-      ${current ? html`<div class="streak" title="Days in a row with everything done"><strong>${current}</strong><span>day streak</span></div>` : ''}
+      ${current ? html`<div class="streak" title="Days in a row you finished"><strong>${current}</strong><span>day streak</span></div>` : ''}
     </section>
     ${lockedListHTML(key)}
     <div class="stack-btns">

@@ -139,7 +139,7 @@ function detailHTML() {
         <ul class="list">${items.map(i => html`
           <li class="row">
             <span class="lead-ic ${i.type}">${i.type === 'habit' ? icon.repeat : icon.todo}</span>
-            <div class="row-main static"><span class="row-title">${i.title}</span><span class="row-meta">${i.type === 'habit' ? 'Habit' : 'To-do'}</span></div>
+            <div class="row-main static"><span class="row-title">${i.title}</span><span class="row-meta">${i.type === 'habit' ? 'Repeating to-do' : 'To-do'}</span></div>
           </li>`)}</ul>` : ''}
       ${extrasHTML(key)}
     </section>`;
@@ -150,8 +150,14 @@ function extrasHTML(key) {
   if (key > todayKey()) return '';
   const note = store.getNote(key);
   const rating = store.getRating(key);
+  const extras = store.extrasOn(key);
   const info = rating && ratingInfo(rating);
   return html`
+    ${extras.length ? html`
+      <div class="detail-extra">
+        <p class="extra-label">Extra</p>
+        <ul class="extra-list">${extras.map(x => html`<li>${x.text}</li>`)}</ul>
+      </div>` : ''}
     <div class="detail-extra">
       <p class="extra-label">How was the day? ${info ? html`<b style="color:${info.color}">${info.label}</b>` : ''}</p>
       ${ratingPickerHTML(rating, 'action')}

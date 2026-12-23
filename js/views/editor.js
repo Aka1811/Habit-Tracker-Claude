@@ -1,10 +1,11 @@
 /*
-  The add / edit form for habits and to-dos, shown in a bottom sheet.
+  The add / edit form for to-dos, shown in a bottom sheet. A to-do is for one day
+  ("Once") or repeats on the weekdays you pick (type 'habit' in the data).
   We keep a `draft` object while you edit and only touch the store on Save,
   so Cancel really does cancel.
 */
 import * as store from '../store.js';
-import { todayKey, addDays, WEEK_ORDER, DAY_LETTER, DAY_SHORT, scheduleText, formatShort } from '../dates.js';
+import { todayKey, addDays, WEEK_ORDER, DAY_LETTER, DAY_SHORT, scheduleText, formatShort, weekday } from '../dates.js';
 import { html } from '../ui/dom.js';
 import { openSheet } from '../ui/sheet.js';
 import { toast } from '../ui/toast.js';
@@ -12,20 +13,19 @@ import { toast } from '../ui/toast.js';
 const EVERY = [0, 1, 2, 3, 4, 5, 6];
 const PRESETS = [['Every day', EVERY], ['Weekdays', [1, 2, 3, 4, 5]], ['Weekends', [0, 6]]];
 
-export function openEditor({ item = null, type = 'todo', date = store.activeDay() } = {}) {
+export function openEditor({ item = null, type = 'todo', title = '', date = store.activeDay() } = {}) {
   const isNew = !item;
   const draft = {
     type: item?.type ?? type,
-    title: item?.title ?? '',
+    title: item?.title ?? title,
     days: [...(item?.days ?? EVERY)],
     date: item?.date ?? date,
   };
-  const noun = () => (draft.type === 'habit' ? 'habit' : 'to-do');
   // A locked day can't get new to-dos (a to-do that's already there may stay)
   const lockedFor = d => store.isPlanned(d) && !(item && item.date === d);
 
   openSheet({
-    label: isNew ? 'New item' : `Edit ${noun()}`,
+    label: isNew ? 'New item' : 'Edit to-do',
     render: () => '<div class="sheet-inner"></div>',
     onMount(sheet, close) {
       const inner = sheet.querySelector('.sheet-inner');
@@ -36,20 +36,19 @@ export function openEditor({ item = null, type = 'todo', date = store.activeDay(
         inner.innerHTML = html`
           <div class="sheet-head">
             <button type="button" class="link-btn" data-x="cancel">Cancel</button>
-            <h2>${isNew ? `New ${noun()}` : `Edit ${noun()}`}</h2>
+            <h2>${isNew ? 'New to-do' : 'Edit to-do'}</h2>
             <button type="button" class="link-btn strong" data-x="save">${isNew ? 'Add' : 'Save'}</button>
           </div>
-
-          ${isNew ? html`
-            <div class="segmented" role="group" aria-label="Type">
-              <button type="button" data-x="type" data-v="todo" aria-pressed="${draft.type === 'todo'}">To-do</button>
-              <button type="button" data-x="type" data-v="habit" aria-pressed="${draft.type === 'habit'}">Habit</button>
-            </div>` : ''}
 
           <div class="field">
             <input id="f-title" type="text" maxlength="120" autocomplete="off" enterkeyhint="done"
               aria-label="Title" value="${draft.title}"
               placeholder="${draft.type === 'habit' ? 'e.g. Read 20 pages' : 'e.g. Buy groceries'}">
+          </div>
+
+          <div class="segmented" role="group" aria-label="How often">
+            <button type="button" data-x="type" data-v="todo" aria-pressed="${draft.type === 'todo'}">Once</button>
+            <button type="button" data-x="type" data-v="habit" aria-pressed="${draft.type === 'habit'}">Repeats</button>
           </div>
 
           ${draft.type === 'habit' ? html`
@@ -76,7 +75,7 @@ export function openEditor({ item = null, type = 'todo', date = store.activeDay(
             <div class="field"><input id="f-date" type="date" aria-label="Date" value="${draft.date}" min="${today}"></div>
             ${lockedFor(draft.date) ? html`<p class="form-hint warn">That day's plan is locked. Pick another day.</p>` : ''}`}
 
-          ${!isNew ? html`<button type="button" class="btn danger block" data-x="delete">Delete ${noun()}</button>` : ''}
+          ${!isNew ? html`<button type="button" class="btn danger block" data-x="delete">${item.type === 'habit' ? 'Stop repeating and delete' : 'Delete to-do'}</button>` : ''}
         `;
       }
 
@@ -91,14 +90,29 @@ export function openEditor({ item = null, type = 'todo', date = store.activeDay(
         if (draft.type === 'habit' && !draft.days.length) return;
         if (draft.type === 'todo' && lockedFor(draft.date)) return;
 
-        if (isNew && draft.type === 'habit') {
-          // A habit starts on the first day that isn't locked yet, so it
-          // never sneaks into a plan you already locked.
+        const switched = !isNew && draft.type !== item.type;
+        const before = store.exportJSON();
+
+        if (draft.type === 'habit' && (isNew || switched)) {
+          // It starts on the first day that isn't locked yet, so it never
+          // sneaks into a plan you already locked.
           const today = todayKey();
-          let start = date > today ? date : today;
+          const day = switched ? item.date : date;
+          let start = day > today ? day : today;
+          if (switched && !draft.days.includes(weekday(day))) {
+            // Doesn't repeat on the day this to-do is for: keep it there, and repeat from the next day on
+            store.updateItem(item.id, { title: draft.title });
+            start = addDays(start, 1);
+          } else if (switched) {
+            store.deleteItem(item.id); // the repeating one takes its place
+          }
           if (store.isPlanned(start) && start === today) start = addDays(today, 1);
-          store.addItem({ type: 'habit', title: draft.title, days: draft.days, createdAt: start });
-          toast(start === today ? 'Habit added' : `Habit added, starting ${formatShort(start)}`);
+          store.addItem({ type: 'habit', title: draft.title, days: draft.days, createdAt: start, ...(switched ? { order: item.order } : {}) });
+          toast(`Repeats: ${scheduleText(draft.days).toLowerCase()}`, { action: 'Undo', onAction: () => store.importJSON(before) });
+        } else if (switched) {
+          store.deleteItem(item.id);
+          store.addItem({ type: 'todo', title: draft.title, date: draft.date, order: item.order });
+          toast(`Only on ${formatShort(draft.date)} now`, { action: 'Undo', onAction: () => store.importJSON(before) });
         } else if (isNew) {
           store.addItem({ type: 'todo', title: draft.title, date: draft.date });
           toast(`To-do added for ${formatShort(draft.date)}`);
@@ -130,7 +144,7 @@ export function openEditor({ item = null, type = 'todo', date = store.activeDay(
             const backup = store.exportJSON();
             store.deleteItem(item.id);
             close();
-            toast(`${noun() === 'habit' ? 'Habit' : 'To-do'} deleted`, { action: 'Undo', onAction: () => store.importJSON(backup) });
+            toast('To-do deleted', { action: 'Undo', onAction: () => store.importJSON(backup) });
             return;
           }
         }

@@ -16,7 +16,7 @@ export function resultsListHTML(results, { editable = false, carried = [] } = {}
             : html`<span class="status-ic">${mark(r.status)}</span>`}
           <div class="row-main static">
             <span class="row-title">${r.title}</span>
-            <span class="row-meta">${r.type === 'habit' ? 'Habit' : 'To-do'}${carried.includes(r.itemId) ? ' · moved to the next day' : ''}</span>
+            <span class="row-meta">${r.type === 'habit' ? 'Repeating to-do' : 'To-do'}${carried.includes(r.itemId) ? ' · moved to the next day' : ''}</span>
             ${r.status === 'missed' && r.reason ? html`<span class="row-reason">“${r.reason}”</span>` : ''}
           </div>
         </li>`)}

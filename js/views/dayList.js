@@ -1,5 +1,6 @@
 /*
-  A day's list of habits + to-dos, in two flavours:
+  A day's to-do list, in two flavours. To-dos that repeat (type 'habit' in the
+  data) sit in the same list as the rest; only their icon and second line differ.
   - planListHTML:   while planning. Live items you can add, edit and reorder.
   - lockedListHTML: after "Finish planning". The frozen plan, read-only.
 */
@@ -12,10 +13,10 @@ import { openEditor } from './editor.js';
 
 const leadIcon = type => html`<span class="lead-ic ${type}">${type === 'habit' ? icon.repeat : icon.todo}</span>`;
 
-// Second line under a title: a habit's schedule, or where a to-do came from
+// Second line under a title: when it repeats, or where a to-do came from
 function metaFor(itemId, type, key) {
   const item = store.getItem(itemId);
-  if (type === 'habit') return item ? scheduleText(item.days) : 'Habit';
+  if (type === 'habit') return item ? scheduleText(item.days) : 'Repeats';
   if (item?.carriedFrom && item.carriedFrom !== key) {
     const rel = relativeDay(item.carriedFrom);
     return `Carried over from ${rel === 'Today' || rel === 'Yesterday' ? rel.toLowerCase() : formatShort(item.carriedFrom)}`;
@@ -44,18 +45,10 @@ function planRow(item, key) {
 
 export function planListHTML(key) {
   const items = store.itemsFor(key);
-  const habits = items.filter(i => i.type === 'habit');
-  const todos = items.filter(i => i.type === 'todo');
-  const hasAnyHabits = store.habits().length > 0;
-
   return html`
-    ${section('Habits', habits.length, habits.length
-      ? html`<ul class="list" data-list>${habits.map(i => planRow(i, key))}</ul>`
-      : html`<p class="note">${hasAnyHabits ? 'No habits repeat on this day. ' : 'You have no habits yet. '}
-          <button type="button" class="link-btn" data-action="new-habit">Create a habit</button></p>`)}
-    ${section('To-dos', todos.length, html`
+    ${section('To-dos', items.length, html`
       <ul class="list" data-list>
-        ${todos.map(i => planRow(i, key))}
+        ${items.map(i => planRow(i, key))}
         <li class="row add-row">
           <label class="plus" for="add-${key}" aria-hidden="true">${icon.plus}</label>
           <input id="add-${key}" class="quick-add" type="text" placeholder="Add a to-do" maxlength="120"
@@ -77,7 +70,6 @@ export function planActions(getKey) {
       if (item) openEditor({ item });
     },
     new() { openEditor({ type: 'todo', date: getKey() }); },
-    'new-habit'() { openEditor({ type: 'habit', date: getKey() }); },
   };
 }
 
@@ -108,9 +100,5 @@ function lockedRow(p, key) {
 export function lockedListHTML(key) {
   const plan = store.planFor(key);
   if (!plan.length) return html`<p class="note" style="margin-top:20px">Nothing planned. Enjoy the rest day.</p>`;
-  const habits = plan.filter(p => p.type === 'habit');
-  const todos = plan.filter(p => p.type === 'todo');
-  return html`
-    ${habits.length ? section('Habits', habits.length, html`<ul class="list">${habits.map(p => lockedRow(p, key))}</ul>`) : ''}
-    ${todos.length ? section('To-dos', todos.length, html`<ul class="list">${todos.map(p => lockedRow(p, key))}</ul>`) : ''}`;
+  return section('To-dos', plan.length, html`<ul class="list">${plan.map(p => lockedRow(p, key))}</ul>`);
 }

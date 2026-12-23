@@ -11,6 +11,7 @@
   moving elements around in the DOM would cancel their CSS transitions.
 */
 import * as store from '../store.js';
+import { affirmations } from '../affirmations.js';
 import { formatLong, todayKey, scheduleText, relativeDay } from '../dates.js';
 import { html, buzz } from '../ui/dom.js';
 import { icon } from '../ui/icons.js';
@@ -86,9 +87,9 @@ export function openReview(key, { resume = null, onCancel = null } = {}) {
     const item = store.getItem(entry.itemId);
     return html`
       <span class="stamp yes">DONE</span><span class="stamp no">NOPE</span>
-      <span class="kind ${entry.type}">${entry.type === 'habit' ? html`${icon.repeat} Habit` : html`${icon.todo} To-do`}</span>
+      <span class="kind ${entry.type}">${entry.type === 'habit' ? html`${icon.repeat} Repeats` : html`${icon.todo} To-do`}</span>
       <h2>${entry.title}</h2>
-      <p class="meta">${entry.type === 'habit' ? (item ? scheduleText(item.days) : 'Habit') : 'One-off'}</p>
+      <p class="meta">${entry.type === 'habit' ? (item ? scheduleText(item.days) : 'Repeating') : 'One-off'}</p>
       <p class="q">Did you do it?</p>`;
   }
 
@@ -224,6 +225,9 @@ export function openReview(key, { resume = null, onCancel = null } = {}) {
       : p >= 0.7 ? 'Great day'
       : p >= 0.4 ? 'Good effort'
       : 'Tomorrow is a new day';
+    const streak = store.streaks().current;
+    const extra = store.extrasOn(key).length;
+    const [cheer] = affirmations(store.getState(), todayKey(), 0);
     const isToday = key === todayKey();
 
     el.innerHTML = html`
@@ -235,7 +239,9 @@ export function openReview(key, { resume = null, onCancel = null } = {}) {
         <div class="summary-hero">
           <div class="ring-wrap">${ringSVG(0, 148, 13)}<span class="pct">${Math.round(p * 100)}%</span></div>
           <h2>${headline}</h2>
-          <p>${done} of ${total} done${record.carried.length ? ` · ${record.carried.length} to-do${record.carried.length > 1 ? 's' : ''} moved to the next day` : ''}</p>
+          <p>${done} of ${total} done${extra ? ` + ${extra} extra` : ''}${record.carried.length ? ` · ${record.carried.length} to-do${record.carried.length > 1 ? 's' : ''} moved to the next day` : ''}</p>
+          ${streak ? html`<p class="summary-streak">🔥 ${streak}-day streak</p>` : ''}
+          ${cheer ? html`<p class="summary-cheer">${cheer.text}</p>` : ''}
         </div>
         <section class="card rate-card">
           <p class="rate-q">How was your day?</p>
