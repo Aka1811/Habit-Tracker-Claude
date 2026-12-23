@@ -11,16 +11,16 @@
   When you change the app, bump VERSION so old caches are cleaned up.
   Your data isn't here: it lives in localStorage and is never touched by this file.
 */
-const VERSION = 'v5';
+const VERSION = 'v6';
 const CACHE = `habit-tracker-${VERSION}`;
 
 const FILES = [
   './', 'index.html', 'manifest.webmanifest',
   'css/tokens.css', 'css/base.css', 'css/components.css',
-  'js/app.js', 'js/store.js', 'js/storage.js', 'js/dates.js', 'js/nudges.js', 'js/backup.js', 'js/insights.js', 'js/pwa.js',
+  'js/app.js', 'js/store.js', 'js/storage.js', 'js/dates.js', 'js/backup.js', 'js/insights.js', 'js/counts.js', 'js/affirmations.js', 'js/links.js', 'js/pwa.js',
   'js/ui/dom.js', 'js/ui/icons.js', 'js/ui/ring.js', 'js/ui/sheet.js', 'js/ui/swipe.js', 'js/ui/reorder.js', 'js/ui/toast.js', 'js/ui/rating.js',
-  'js/views/today.js', 'js/views/history.js', 'js/views/week.js', 'js/views/notes.js', 'js/views/quotes.js', 'js/views/journal.js',
-  'js/views/reminders.js', 'js/views/habits.js', 'js/views/editor.js', 'js/views/review.js', 'js/views/dayList.js', 'js/views/results.js',
+  'js/views/today.js', 'js/views/history.js', 'js/views/week.js', 'js/views/notes.js', 'js/views/quotes.js', 'js/views/hacks.js', 'js/views/journal.js',
+  'js/views/remember.js', 'js/views/habits.js', 'js/views/doneChart.js', 'js/views/extra.js', 'js/views/settings.js', 'js/views/editor.js', 'js/views/review.js', 'js/views/dayList.js', 'js/views/results.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png',
 ];
 

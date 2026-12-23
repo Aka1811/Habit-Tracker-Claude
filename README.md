@@ -37,7 +37,7 @@ version the next time it's opened online.
 **Then install it:**
 - **iPhone / iPad (Safari):** Share button → **Add to Home Screen** → Add.
 - **Android (Chrome):** menu ⋮ → **Install app** (or Habits → Settings → *Install the app*).
-- **Computer (Chrome / Edge):** the install icon in the address bar, or Habits → *Install the app*.
+- **Computer (Chrome / Edge):** the install icon in the address bar, or Habits → Settings → *Install the app*.
 
 Installed, it opens full-screen from its own icon and works without internet.
 
@@ -48,8 +48,8 @@ on the other.
 ## Keeping your data safe
 
 Everything lives in the browser, so the app helps you keep copies:
-- **Weekly reminder:** a card on Today when your last backup is a week old (*Later* waits 3 days).
-- **Back up now** (Habits → Backup): on a phone it opens the share sheet (*Save to Files*, Google Drive,
+- **Reminder:** a card on Today when your last backup is 10 days old (*Later* waits 3 days).
+- **Back up now** (Habits → Settings → Backup): on a phone it opens the share sheet (*Save to Files*, Google Drive,
   email…); on a computer it downloads a `.json` file.
 - **Backup folder** (Chrome / Edge on a computer): pick a folder once, and the app saves a copy there
   by itself once a day while it's open. Put the folder inside OneDrive / Google Drive / Dropbox and you
@@ -64,7 +64,7 @@ The **Today** tab runs a daily cycle:
 
 | Step | What you see | What you do |
 |---|---|---|
-| Plan | Editable list (habits for that day are added automatically) | Add to-dos, reorder, then **Finish planning** |
+| Plan | Editable list (to-dos that repeat are added automatically) | Add to-dos, reorder, then **Finish planning** |
 | The day | The locked list, read-only | Nothing to tick: just do the things |
 | End of day | **Finish day**: one card per item | Swipe right = done, left = not done. A left swipe asks (optionally) what got in the way. Missed to-dos move to the next day. Then rate the day 1–5 |
 | Evening | Planning for tomorrow | Plan, then **Finish planning**. Tomorrow's locked list appears; it becomes Today's list in the morning |
@@ -76,7 +76,7 @@ No quotes yet? The Quotes tab offers 5 optional starter quotes (you can edit or 
 
 **Theme:** by default it goes by the clock: light (bright morning blues and soft yellow) from
 07:00 to 17:00, dark (deep navy night) from 17:00 to 07:00, switching by itself with a short fade.
-You can pick System, Light or Dark instead under Habits → Appearance.
+You can pick System, Light or Dark instead under Habits → Settings → Appearance.
 Behind the see-through cards, four color blobs drift slowly (colors at the end of `css/tokens.css`).
 With "reduce motion" turned on in your system settings they stay still.
 
@@ -92,20 +92,27 @@ Other tabs:
 - **Journal**: two parts, switched at the top:
   - *Notes*: one journal note per day, saved as you type. Arrows switch days; earlier notes are listed below.
   - *Quotes*: type in quotes (author optional). Tap one to edit or delete it.
-- **Reminders**: small nudges for things you forget (water, fresh air, posture…). Comes with 10
-  suggestions (5 switched on). "Every …" reminders count from the last time you tapped Done and stay
-  quiet outside your reminder hours (default 08:00–22:00); "once a day" ones go off at their time.
-  When one is due, a banner slides down on whatever screen you're on: **Done** or **Later**
-  (snooze 15 min; swiping it away also means Later). The tab shows a red count.
-  Turn on Notifications to get a system ping while the app is in the background. Reminders only
-  run while the app is open in a tab: a plain website can't wake itself up once it's closed.
-- **Habits**: create, edit, reorder habits; theme, install, backup and sample data at the bottom.
+  - *Hacks*: productivity tricks that work for you. *I'm stuck, show me one* deals them out one at a time.
+- **Affirmations**: true, kind lines about your week ("You got 14 things done this week. Great job, keep going!") and
+  honest ones ("You skipped “Gym” 3 times in the last 7 days. Look into it.") take turns with your quotes on Today.
+- **Reminders**: small cards you scroll through ("dentist check-up", "clean the car"), shuffled on
+  every visit. Type something or paste a link (YouTube, Instagram, anything). No schedule and
+  no alarms: put a card on your to-do list when it reminds you, or tick it off.
+- **Habits**: two parts, plus Settings behind the button at the top:
+  - *Counts*: a line graph of how much you did each finished day, and every to-do that keeps coming back
+    with how often you did it. Similar wording counts together ("1 block of code", "2 blocks of code");
+    the rules are at the top of `js/counts.js`. Any to-do can be made to repeat, so it adds itself to the days you pick.
+js/links.js           finds the link in pasted text, and YouTube preview pictures
+  - *Extra*: things you did that weren't on the list. They count in the graph and the counts, not in the streak.
+
+**Streak:** every day you finish with *Finish day* adds one, however much of the list got done. Skipping or
+forgetting a day ends it; reviewing a forgotten day later (up to a week) brings it back.
 
 ## Tests
 
-The rules that are easiest to break by accident (dates, streaks, carry-over, backups, reminder timing,
-weekly insights) have 43 automated tests. Two ways to run them:
-- open http://localhost:5500/tests/ (or Habits → *Run the app's self-tests*), or
+The rules that are easiest to break by accident (dates, streaks, carry-over, backups, counting,
+old saves, weekly insights) have 75 automated tests. Two ways to run them:
+- open http://localhost:5500/tests/ (or Habits → Settings → *Run the app's self-tests*), or
 - in a terminal: `powershell -ExecutionPolicy Bypass -File tests\run-tests.ps1` (uses a hidden Edge window;
   exit code 0 = all passed).
 
@@ -125,9 +132,9 @@ css/base.css          page layout, headers, tab bar
 css/components.css    cards, lists, sheet, swipe deck, calendar, heatmap
 js/app.js             picks the screen from the #hash, redraws on changes
 js/storage.js         the ONLY file that touches localStorage
-js/store.js           all data + rules (lockPlan, finishDay, reasons, streaks, carry-over, notes, quotes, ratings…)
+js/store.js           all data + rules (lockPlan, finishDay, reasons, streaks, carry-over, notes, quotes, hacks, remember, extras…)
 js/dates.js           "YYYY-MM-DD" day keys and date formatting
-js/nudges.js          reminder engine: checks what's due, banner, notifications, tab badge
+js/counts.js          finds to-dos that repeat and counts them (read-only, easy to test)
 js/insights.js        weekly review numbers and patterns (read-only, easy to test)
 js/backup.js          back up to a folder / share sheet / download, daily automatic copy
 js/pwa.js             installing the app, registering the service worker

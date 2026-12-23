@@ -16,6 +16,6 @@
   "shortcuts": [
     { "name": "Finish day", "url": "./#today", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
     { "name": "Write a note", "url": "./#notes", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
-    { "name": "Reminders", "url": "./#reminders", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+    { "name": "Reminders", "url": "./#remember", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
   ]
 }
