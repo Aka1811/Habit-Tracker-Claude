@@ -35,24 +35,38 @@ function stem(w) {
 
 const plain = text => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'dj').replace(/['’]/g, '');
 
-export function mainWords(title) {
+// Boiling a title down is the slow part, and the same titles come back all the
+// time, so each answer is remembered (starting over at 20,000, to stay small).
+function remembered(fn) {
+  const known = new Map();
+  return title => {
+    let answer = known.get(title);
+    if (answer === undefined) {
+      if (known.size >= 20000) known.clear();
+      known.set(title, answer = fn(title));
+    }
+    return answer;
+  };
+}
+
+export const mainWords = remembered(title => {
   const words = plain(title).replace(/\d+\s*x\b/g, ' ').match(/\p{L}+/gu) ?? [];
   const main = words.filter(w => !FILLER.has(w) && !NUMBER_WORDS.has(w)).map(stem);
   return [...new Set(main.length ? main : words)].sort();
-}
+});
 
 // How many of something a title asks for: "3 blocks of code" → 3, "Read 20 pages" → 20.
 // No amount → 1. Clock times and numbered things ("at 5 pm", "chapter 3") aren't amounts.
 const AMOUNT = /(?<![\p{L}\p{N}:.,])(\d+(?:[.,]\d+)?)\s*x?\s*(?=\p{L})(?!(?:am|pm|h)\b)/u;
 const NOT_AMOUNT = /\b(?:at|by|before|after|until|till|on|from|to|page|chapter|day|week|part|lesson|u|do|od|oko)\s+$/;
-export function amountOf(title) {
+export const amountOf = remembered(title => {
   const t = plain(title).trim();
   const word = NUMBER_WORDS.get(t.split(/\s+/)[0]);
   if (word) return word;
   const m = t.match(AMOUNT);
   if (!m || NOT_AMOUNT.test(t.slice(0, m.index))) return 1;
   return parseFloat(m[1].replace(',', '.')) || 1;
-}
+});
 
 const capital = t => t.charAt(0).toUpperCase() + t.slice(1);
 
@@ -101,9 +115,10 @@ export function repeats(state) {
   // at least twice and at least as often. The closest match wins.
   const all = [...groups.values()];
   const size = new Map(all.map(g => [g.id, g.entries.length]));
+  const parents = all.filter(g => size.get(g.id) >= 2); // few, even after years of one-off to-dos
   for (const g of [...all].sort((a, b) => b.words.length - a.words.length)) {
-    const parent = all
-      .filter(p => p.words.length < g.words.length && size.get(p.id) >= Math.max(2, size.get(g.id)) && isWithin(p.words, g.words))
+    const parent = parents
+      .filter(p => p.words.length < g.words.length && size.get(p.id) >= size.get(g.id) && isWithin(p.words, g.words))
       .sort((a, b) => b.words.length - a.words.length || size.get(b.id) - size.get(a.id))[0];
     if (!parent) continue;
     parent.entries.push(...g.entries);
